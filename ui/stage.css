@@ -1,0 +1,455 @@
+/* The stage: the devices it shows, side by side, each one alone: its body,
+   its tools in a pill at its side, its name under it, and nothing round them. */
+
+/* One row of places that share one height: as tall as the stage allows, up to
+   --devices-most on a device's long side, less as the row needs the width,
+   down to --devices-least on its long side; past that the row scrolls
+   sideways a place at a time, and a stage shorter than that scrolls down.
+   A device the person sized (data-sized) is that size instead, the stage
+   scrolling where it is larger. A place is its device and the room beside and
+   under it: its toolbar's pill on its right (--devices-tools: a gap and the
+   rail) and its name under it (--devices-name: a gap and two lines). The row's
+   gap is the air between two devices, wider than a pill's from its own.
+   --devices-least and --devices-most are src/size.ts's, set on each place. */
+.devices-stage {
+  --devices-rail: 40px;
+  --devices-tools: calc(12px + var(--devices-rail));
+  --devices-name: 50px;
+  /* The bezel around a screen, both sides together (.devices-frame's padding). */
+  --devices-bezel: 8px;
+  --devices-glass-radius: 26px;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  justify-content: safe center;
+  gap: 32px;
+  padding: 20px 24px 24px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 24px;
+  scroll-behavior: smooth;
+  /* Where the row runs past the window, that edge fades: there's more that way.
+     Two masks, each a fade 56px past its own edge, slide in as the scroll
+     leaves that end; a row that fits has no scroll, so no timeline, no fade. */
+  mask-image:
+    linear-gradient(to right, transparent, #000 56px),
+    linear-gradient(to left, transparent, #000 56px);
+  mask-size: calc(100% + 56px) 100%;
+  mask-repeat: no-repeat;
+  mask-position:
+    -56px 0,
+    0 0;
+  mask-composite: intersect;
+  animation: devices-more linear both;
+  animation-timeline: scroll(self inline);
+}
+
+@keyframes devices-more {
+  0% {
+    mask-position:
+      -56px 0,
+      -56px 0;
+  }
+  12%,
+  88% {
+    mask-position:
+      0 0,
+      -56px 0;
+  }
+  100% {
+    mask-position:
+      0 0,
+      0 0;
+  }
+}
+
+.devices-stage[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devices-stage {
+    scroll-behavior: auto;
+  }
+}
+
+/* A main area narrower than a lying phone at its least and the stage's sides
+   gives most of the sides up, so one device still fits. */
+@container devices-main (width < 400px) {
+  .devices-stage:not([data-empty]) {
+    padding-inline: 12px;
+    scroll-padding-inline: 12px;
+  }
+}
+
+/* The welcome is no device: no name, no toolbar, and its empty frame fits a
+   narrow window. */
+.devices-stage[data-empty] {
+  --devices-tools: 0px;
+  --devices-name: 0px;
+}
+
+/* A place grows with its screen's shape (--devices-ratio, width over height)
+   beyond its fixed parts, the bezel and the room beside and under it, so
+   every screen in the row comes out the same height. Each size is the glass's
+   height: at the device's least, at the most the stage gives it, and at what
+   it takes (its least, or the person's size). Its long side is its height
+   standing and its width lying down (--devices-lying). */
+.devices-place {
+  --devices-lying: max(1, var(--devices-ratio));
+  --devices-glass-least: calc((var(--devices-least) - var(--devices-bezel)) / var(--devices-lying));
+  --devices-glass: max(
+    var(--devices-glass-least),
+    min(
+      100cqh -
+      var(--devices-name) -
+      var(--devices-bezel),
+      (var(--devices-most) - var(--devices-bezel)) /
+      var(--devices-lying)
+    )
+  );
+  --devices-glass-taken: var(--devices-glass-least);
+  /* Grows by its shape, scaled so a row of one still takes all it may. */
+  flex: calc(var(--devices-ratio) * 100) 1 calc(var(--devices-bezel) + var(--devices-tools));
+  max-width: calc(
+    var(--devices-glass) *
+    var(--devices-ratio) +
+    var(--devices-bezel) +
+    var(--devices-tools)
+  );
+  min-width: calc(
+    var(--devices-glass-taken) *
+    var(--devices-ratio) +
+    var(--devices-bezel) +
+    var(--devices-tools)
+  );
+  min-height: calc(var(--devices-glass-taken) + var(--devices-bezel) + var(--devices-name));
+  /* Its height is its own, centred in the row: a size container sized by its
+     min-height alone, not stretched to the row (as Chromium leaves one once
+     that minimum passes the row's height, in a short pane or on a Mac), reads
+     its query height as 0, and its device went to nothing. */
+  height: calc(var(--devices-glass) + var(--devices-bezel) + var(--devices-name));
+  align-self: safe center;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--devices-tools) var(--devices-name) 0;
+  /* A fieldset, for the device's name: none of its own frame (its least width
+     is min-width's above). */
+  margin: 0;
+  border: 0;
+  scroll-snap-align: start;
+}
+
+/* The person's size, its long side (--devices-size): the place is that size
+   whatever the stage's, never under the least, scrolling the stage where it
+   is taller. */
+.devices-place[data-sized] {
+  --devices-glass: calc(
+    (max(var(--devices-least), var(--devices-size)) - var(--devices-bezel)) /
+    var(--devices-lying)
+  );
+  --devices-glass-taken: var(--devices-glass);
+}
+
+/* Inside, the device has the place less that room: as wide as its place, or
+   as its place's height allows at its shape. */
+.devices-device {
+  --devices-width: min(
+    100cqw,
+    calc((100cqh - var(--devices-bezel)) * var(--devices-ratio) + var(--devices-bezel))
+  );
+  position: relative;
+  flex: none;
+  width: var(--devices-width);
+  height: calc(
+    (var(--devices-width) - var(--devices-bezel)) /
+    var(--devices-ratio) +
+    var(--devices-bezel)
+  );
+}
+
+/* The device: a bezel around the screen, as tall as the stage allows. */
+.devices-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--devices-bezel) / 2);
+  border-radius: calc(var(--devices-glass-radius) + var(--devices-bezel) / 2);
+  isolation: isolate;
+  background: var(--matter-sunken);
+  /* It stands on a soft shadow: nothing else is drawn round it. */
+  --devices-lift: 0 30px 60px -34px var(--matter-shadow-color);
+  box-shadow:
+    inset 0 0 0 1px var(--matter-border),
+    var(--devices-lift);
+  transition: box-shadow var(--matter-motion-quick) var(--matter-ease-out);
+}
+
+/* The screen's body stays dark in light themes too. Only its backing is
+   dimmed: the glass, the edge and the agent's accent keep their own colours.
+   Leave the outer pixel to the frame's hairline. */
+.devices-frame::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: calc(var(--devices-glass-radius) + var(--devices-bezel) / 2 - 1px);
+  background: var(--matter-solid-sunken, var(--matter-sunken));
+  filter: brightness(0.1);
+}
+
+.devices-frame[data-empty]::before {
+  content: none;
+}
+
+/* An empty frame is the same thin body drawn in outline: its hairline, and a
+   quiet screen inside, so its words read in every theme. */
+.devices-frame[data-empty] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--matter-border);
+}
+
+.devices-frame[data-dragging] {
+  box-shadow:
+    inset 0 0 0 1px var(--matter-border),
+    0 0 0 3px var(--matter-accent),
+    var(--devices-lift);
+}
+
+/* An agent at work: the screen's edge takes Matter's accent. */
+.devices-place[data-agent] .devices-frame {
+  box-shadow:
+    inset 0 0 0 1px var(--matter-border),
+    0 0 0 2px var(--matter-accent),
+    0 0 28px -6px color-mix(in srgb, var(--matter-accent) 55%, transparent),
+    var(--devices-lift);
+}
+
+.devices-glass {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--devices-glass-radius);
+  overflow: hidden;
+  background: var(--matter-sunken);
+}
+
+.devices-frame[data-empty] .devices-glass {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+
+.devices-inside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+  padding: 24px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.devices-inside h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--matter-text-strong);
+}
+
+/* What a frame says is the window's own word there: it reads as text. */
+.devices-inside p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text);
+}
+
+.devices-empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Off: the frame holds its own power button. */
+.devices-power {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    color var(--matter-motion-quick) var(--matter-ease-out),
+    background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+
+/* While a start runs it keeps its focus: only its look is disabled. */
+.devices-power[aria-disabled="true"] {
+  cursor: default;
+}
+
+.devices-power:hover:not([aria-disabled="true"]) {
+  color: var(--matter-text-strong);
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+}
+
+.devices-power:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: 2px;
+}
+
+.devices-waiting {
+  margin: 0;
+  max-width: 220px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text);
+}
+
+/* Under the device, centred on its screen and never wider than it: its name,
+   then smaller who has it or its system. A line too long for the device is
+   cut, and whole on hover. */
+.devices-name {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--devices-name);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Clear of the handle's round at the device's corner. */
+  padding-top: 14px;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.devices-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.devices-name-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--matter-text-strong);
+}
+
+.devices-name-detail {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--matter-text-secondary);
+}
+
+.devices-name-detail[data-agent] {
+  color: var(--matter-accent);
+}
+
+.devices-name-detail svg {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+/* The handle off the device's lower right corner: a short arc 12px out from
+   the body's round, its round hit area (28px across, more than the 24px
+   square it replaces) centred on the arc and clear of the screen. Hidden until the pointer reaches for the device, lit under the
+   pointer and on keyboard focus. --devices-at is how far past the device's
+   corner the arc's middle is, on each axis. */
+.devices-resize {
+  /* Its hit area across, and how far its arc is out from the body's round:
+     half the area, so the area stays clear of the screen. */
+  --devices-grip: 28px;
+  --devices-out: 12px;
+  --devices-round: calc(var(--devices-glass-radius) + var(--devices-bezel) / 2);
+  --devices-arc: calc(var(--devices-round) + var(--devices-out));
+  --devices-at: calc(var(--devices-arc) * 0.7071 - var(--devices-round));
+  position: absolute;
+  right: calc(var(--devices-grip) / -2 - var(--devices-at));
+  bottom: calc(var(--devices-grip) / -2 - var(--devices-at));
+  width: var(--devices-grip);
+  height: var(--devices-grip);
+  border-radius: 50%;
+  color: var(--matter-text-secondary);
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+  transition:
+    opacity var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out);
+}
+
+/* The arc: a ring round the body's corner, a quarter of it shown. */
+.devices-resize::before {
+  content: "";
+  position: absolute;
+  left: calc(
+    var(--devices-grip) /
+    2 -
+    var(--devices-at) -
+    var(--devices-round) -
+    var(--devices-arc)
+  );
+  top: calc(
+    var(--devices-grip) /
+    2 -
+    var(--devices-at) -
+    var(--devices-round) -
+    var(--devices-arc)
+  );
+  width: calc(2 * var(--devices-arc));
+  height: calc(2 * var(--devices-arc));
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentColor;
+  mask-image: conic-gradient(from 90deg, transparent 25deg, #000 25deg 65deg, transparent 65deg);
+  pointer-events: none;
+}
+
+.devices-place:hover .devices-resize,
+.devices-place:focus-within .devices-resize {
+  opacity: 1;
+}
+
+.devices-resize:hover {
+  color: var(--matter-text);
+}
+
+.devices-resize:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: 0;
+  color: var(--matter-text);
+}
+
+/* ━━ Under a finger ━━
+   As Matter's own frame (`pointer: coarse`): nothing is found by hovering, so
+   the handle is always in sight, a 40 px target, its arc 20 px out so the
+   target stays clear of the screen; and the toolbar's rail holds tools of 40. */
+@media (pointer: coarse) {
+  .devices-stage {
+    --devices-rail: 52px;
+  }
+
+  .devices-resize {
+    --devices-grip: 40px;
+    --devices-out: 20px;
+    opacity: 1;
+  }
+}

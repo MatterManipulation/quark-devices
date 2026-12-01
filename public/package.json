@@ -1,0 +1,9 @@
+{
+  "name": "@matter/devices",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./devices": "./devices.ts"
+  },
+  "matterQuark": "devices"
+}

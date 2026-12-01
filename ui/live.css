@@ -1,0 +1,67 @@
+/* What shows over a live screen, and its notes. */
+
+/* Over the screen, solid in every theme (sunken is glass when glass is on). */
+.devices-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--matter-text-secondary);
+  background: var(--matter-raised);
+}
+
+.devices-over p {
+  margin: 0;
+}
+
+/* Said only once the wait has gone on a while. */
+.devices-over-hint {
+  max-width: 200px;
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+  animation: devices-appear var(--matter-motion-arrive) var(--matter-ease-out) 3s both;
+}
+
+@keyframes devices-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Over the screen while a file is dragged: the screen below takes the drop. */
+.devices-over[data-drop] {
+  pointer-events: none;
+  background: color-mix(in srgb, var(--matter-raised) 88%, transparent);
+  color: var(--matter-text);
+}
+
+/* A live screen's notes, over its foot: solid in every theme, and taps pass
+   through to the screen under them. */
+.devices-notes {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--matter-text);
+  pointer-events: none;
+}
+
+/* A problem keeps Matter's own colour for one. */
+.devices-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  box-shadow: 0 8px 24px -12px var(--matter-shadow-color);
+  font-size: 12px;
+}

@@ -1,0 +1,96 @@
+/* The toolbar beside the device, and what opens from it. */
+
+/* The toolbar a small gap from the device's side, centred on its height: one
+   pill of tools, on the ground and edge of Matter's quiet controls, so it
+   reads as the device's own. Its glyphs are quiet until the person reaches
+   for the device or the pill, then full. */
+.devices-toolbar {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--devices-tools) - var(--devices-rail));
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: var(--devices-rail);
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-raised);
+  box-shadow: inset 0 0 0 1px var(--matter-border-subtle);
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out);
+}
+
+.devices-place:is(:hover, :focus-within) .devices-toolbar {
+  background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
+  box-shadow: inset 0 0 0 1px var(--matter-border);
+}
+
+.devices-place:is(:hover, :focus-within)
+  .devices-toolbar
+  .devices-tool-toggle[data-icon-only]:not([data-active], :disabled) {
+  color: var(--matter-text);
+}
+
+.devices-toolbar hr {
+  width: 18px;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+
+.devices-tool-with-note {
+  position: relative;
+  display: inline-grid;
+}
+
+/* Opens toward the screen: right of the toolbar, a narrow window has no room. */
+.devices-tool-note {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  white-space: nowrap;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  box-shadow: inset 0 0 0 1px var(--matter-border-subtle);
+  font-size: 12px;
+  color: var(--matter-text);
+}
+
+.devices-popover {
+  position: absolute;
+  right: calc(100% + 10px);
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(300px, calc(100cqw - 36px));
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: var(--matter-radius);
+  background: var(--matter-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--matter-border-subtle),
+    0 16px 40px -16px var(--matter-shadow-color);
+}
+
+.devices-popover > :first-child {
+  flex: 1;
+}
+
+/* Under a finger, each tool a 40 px target in its 52 px rail (stage.css). */
+@media (pointer: coarse) {
+  .devices-toolbar .devices-tool-toggle {
+    width: 40px;
+    height: 40px;
+  }
+}

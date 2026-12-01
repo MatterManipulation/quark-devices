@@ -1,0 +1,171 @@
+/* The list: each section's devices. */
+
+.devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px 10px 16px;
+}
+
+/* With several computers, each one's list under its name (OnEach), the
+   window's own first; one that runs none of it, or couldn't look for its
+   devices, says why under it. */
+.devices-lists {
+  /* Each computer's name (Matter's, from OnEach) starts where the rows' names do. */
+  --matter-computer-inset: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A computer's line, and a section's state in one quiet line. */
+.devices-computer-said,
+p.devices-section-said {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+}
+
+.devices-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.devices-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  padding: 0 4px 0 8px;
+  margin-bottom: 2px;
+}
+
+.devices-section-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--matter-text-secondary);
+}
+
+.devices-row {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+
+.devices-row:hover {
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+}
+
+.devices-row[aria-current] {
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+}
+
+.devices-row:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+
+/* The name and its system in a column, with a dot's room before the name. */
+.devices-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  column-gap: 7px;
+  align-items: center;
+}
+
+.devices-row-text > :not(.devices-row-dot) {
+  grid-column: 2;
+}
+
+/* Green while the device runs. */
+.devices-row-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.devices-row[data-state="ready"] .devices-row-dot {
+  background: var(--matter-ok);
+}
+
+.devices-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.devices-row[data-state="off"] .devices-row-name {
+  color: var(--matter-text-secondary);
+}
+
+.devices-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--matter-text-secondary);
+}
+
+.devices-tablets summary {
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+  border-radius: var(--matter-radius-small);
+}
+
+.devices-tablets summary:hover {
+  color: var(--matter-text);
+}
+
+/* A side this person doesn't use, under the one they do. */
+.devices-other-side {
+  display: block;
+  margin-top: 10px;
+}
+
+.devices-runtime {
+  margin: 8px 8px 3px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--matter-text-faint);
+}
+
+/* Under a finger, what is pressed in the list is 40 high: Connect a phone, a
+   quiet side's Set up, and the iPads' fold; and the stage's own Connect a
+   phone, with the drawer closed. */
+@media (pointer: coarse) {
+  .devices-list .devices-quiet-link,
+  .devices-none-kind .devices-quiet-link {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .devices-tablets summary {
+    line-height: 30px;
+  }
+}

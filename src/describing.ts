@@ -1,0 +1,44 @@
+import { callLine, type Describers } from "@matter/sdk/backend";
+import * as Effect from "effect/Effect";
+import { deviceBound } from "./agent-device.js";
+import type { Roster } from "./roster.js";
+import type { devicesService } from "./service.js";
+
+/** A command's own word, as agent-device spells its commands: the line
+ * says it as the agent gave it. Anything else as the first word (a flag, a
+ * sentence) leaves the tool's title. No list of commands is kept here: the
+ * person reads the whole call under Details either way. */
+const COMMAND = /^[a-z][a-z-]{0,31}$/;
+
+export const describeCalls = (roster: Pick<typeof Roster.Service, "find">) => {
+  const onDevice = (id: string, say: (name: string, platform: string) => string | undefined) =>
+    roster.find(id).pipe(
+      Effect.map((device) => say(device.name, device.kind === "simulator" ? "iOS" : "Android")),
+      Effect.catchTag("DEVICE_NOT_FOUND", () => Effect.succeed(undefined)),
+    );
+  return {
+    start: ({ id }) => onDevice(id, (name, platform) => callLine`Start ${name} (${platform})`),
+    stop: ({ id }) => onDevice(id, (name, platform) => callLine`Stop ${name} (${platform})`),
+    use: ({ id, args }) => {
+      const command = args[0];
+      return command !== undefined && deviceBound(args) && COMMAND.test(command)
+        ? onDevice(id, (name, platform) => callLine`Run ${command} on ${name} (${platform})`)
+        : Effect.succeed(undefined);
+    },
+    logs: ({ id }) =>
+      onDevice(id, (name, platform) => callLine`Read logs on ${name} (${platform})`),
+    page: ({ id, app }) =>
+      onDevice(
+        id,
+        (name, platform) => callLine`Read the web page of ${app} on ${name} (${platform})`,
+      ),
+    copy: ({ id }) =>
+      onDevice(id, (name, platform) => callLine`Copy a file to ${name} (${platform})`),
+    resize: ({ id, size }) =>
+      onDevice(id, (name, platform) =>
+        size === null
+          ? callLine`Fit ${name} (${platform}) to the window`
+          : callLine`Resize ${name} (${platform}) to ${size} pixels on its long side`,
+      ),
+  } satisfies Describers<typeof devicesService>;
+};

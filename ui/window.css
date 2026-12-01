@@ -1,0 +1,87 @@
+/* What every surface of the window shares: its main area, its buttons and links. */
+
+.devices-main {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: auto;
+  /* The stage asks how wide it is (stage.css). */
+  container: devices-main / inline-size;
+}
+
+.devices-problem {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+
+.devices-gone {
+  margin: 0;
+  padding: 10px 16px 0;
+  font-size: 13px;
+  color: var(--matter-text-secondary);
+}
+
+.devices-tool-toggle[data-icon-only][data-active] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+  color: var(--matter-accent);
+}
+
+.devices-quiet-link {
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.devices-quiet-link:hover {
+  color: var(--matter-text);
+}
+
+/* Said to a screen reader, not shown. */
+.devices-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A device held in another quark is sized by its holder, never by its
+   content. A holder that gives it a height (`GluonBox fill`) lays it out as a
+   flex item, which fills that height; one that gives none (a message's peek, a
+   list's box) gives it 400px, inside the 420px Matter gives such a box. Its
+   overflow stays visible: a scrolling main area leaves the stage's container
+   height at 0, and the device at its least. */
+.devices-held {
+  flex: 1 1 0;
+  height: 400px;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* There one device, in a narrow holder whose row names it: under it only
+   who has it or its system, one line. */
+.devices-held .devices-stage {
+  --devices-name: 32px;
+  padding: 4px 16px 12px;
+}
+
+/* One device in the row: it takes the room up to its own shape's width. */
+.devices-held .devices-place {
+  flex-grow: 1;
+}

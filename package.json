@@ -1,0 +1,40 @@
+{
+  "name": "devices",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Devices: Android phones, Android emulators and iPhone simulators a person and agents use together, for Matter.",
+  "scripts": {
+    "postinstall": "node scripts/place-scrcpy.mjs && node scripts/own-hub-streams.mjs",
+    "typecheck": "matter-quark check",
+    "test": "matter-quark test",
+    "check": "biome check .",
+    "validate": "npm run typecheck && npm test && npm run check"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=12",
+      "onFail": "error"
+    }
+  },
+  "dependencies": {
+    "@expo/hub-client": "1.10.0",
+    "agent-device": "0.21.42",
+    "expo-device-hub": "0.21.0",
+    "ws": "8.23.0",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6",
+    "@types/ws": "8.18.2",
+    "@types/yauzl": "3.4.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false,
+    "koffi": false,
+    "node-datachannel": false
+  }
+}

@@ -1,0 +1,61 @@
+/* The stage with nothing listed: words in a quiet column in its middle, no
+   device. A short pane scrolls them. */
+.devices-none {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.devices-none-body {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.devices-none h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--matter-text-strong);
+}
+
+.devices-none-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.devices-none-kind h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--matter-text-strong);
+}
+
+.devices-none p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text-secondary);
+}
+
+/* A section's guidance and Connect sit flush with the words above them. */
+.devices-none-kind .devices-callout {
+  align-self: stretch;
+  margin: 4px 0 0;
+}
+
+.devices-none-kind .devices-quiet-link {
+  margin-top: 2px;
+  padding-inline: 0;
+}

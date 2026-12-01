@@ -1,0 +1,46 @@
+{
+  "id": "devices",
+  "title": "Devices",
+  "version": "0.2.0",
+  "kit": "2026.11.30.14",
+  "description": "Android phones, Android emulators and iOS simulators that you and your agents use together.",
+  "guides": [
+    {
+      "title": "Start a device",
+      "body": "Pick a device under **Android emulators** or **iOS simulators** and press **Start**. The first emulator downloads from Google first, about 2.5 GB, after you accept Google's license. iOS simulators need Xcode on a Mac with Apple silicon, in Matter for Apple silicon."
+    },
+    {
+      "title": "Connect your phone",
+      "body": "Choose **Download** under **Android phones** before connecting a phone. On Linux on Arm, install your system's adb instead, then choose **Check again**. Choose **Connect a phone over Wi-Fi or USB** for instructions. Wi-Fi pairing needs Android 11 or later. Allow this computer when the phone asks. Devices that need no pairing connect by address and port. With Matter on several computers, **Run on** chooses which one the phone connects to."
+    },
+    {
+      "title": "Work on it",
+      "body": "Tap, drag and type on the screen (drag to scroll on Android), or use its toolbar: Back, Home, Recent apps, Rotate, Switch to light or Switch to dark, Take screenshot, Open a link and Show logs. Controls that don't fit go under **More**: its button, a right click on the toolbar, or Menu or Shift+F10. Drag the device’s lower right corner to resize it; double-click it or choose **Fit to window** to fit again. Drop an app file on its screen to install it. Its screen shows in Matter on your other computers that added this one too; on your phone its toolbar keeps what works from anywhere."
+    },
+    {
+      "title": "With an agent",
+      "body": "Agents can list devices. Allow **Use your devices** for screens, start, stop and use, and for the console, requests and load timing of a debuggable Android app's visible web page. A ring marks agent control until a minute after its last command. Your first input ends that command; further commands wait for **Resume agent**. Stopping or disconnecting a device ends its running work. Reading an Android screen installs a small helper app, com.callstack.agentdevice.snapshothelper, which stays on the device: agents are told to remove it from your phone when they finish, and you can uninstall it."
+    },
+    {
+      "title": "In a conversation or another quark",
+      "body": "Choose **Add from a quark** in a conversation's + menu, then Devices and a device. Devices that are on appear first; type to find one that is off. Open it beside the chat to use its screen. Closing either view leaves it running in Devices. Adding an off device leaves it off. The list names its kind once: iPad simulator, iPhone simulator, Android emulator or Android phone."
+    }
+  ],
+  "window": {
+    "width": 860,
+    "height": 900
+  },
+  "settingsPages": [
+    {
+      "id": "setup",
+      "title": "Setup"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "use",
+      "title": "Use your devices"
+    }
+  ],
+  "bundleExternals": ["expo-device-hub", "agent-device"]
+}

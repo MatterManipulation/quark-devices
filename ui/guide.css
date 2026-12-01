@@ -1,0 +1,98 @@
+/* Guidance: a section's state, and the steps the person follows. */
+
+.devices-callout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 2px 0;
+  padding: 12px;
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--matter-border-subtle);
+}
+
+.devices-callout progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--matter-accent);
+}
+
+.devices-callout-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--matter-text-secondary);
+}
+
+.devices-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text);
+}
+
+.devices-steps li {
+  padding-left: 2px;
+}
+
+.devices-steps li > * + * {
+  margin-top: 6px;
+}
+
+.devices-steps li > span {
+  display: block;
+}
+
+.devices-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.devices-copy code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--matter-font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.devices-callout-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.devices-callout-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--matter-text-secondary);
+}
+
+/* Setup's rows in Settings. */
+.devices-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+}
+
+.devices-setup-progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--matter-accent);
+}

@@ -1,0 +1,55 @@
+{
+  "runtimes": [
+    {
+      "bundlePath": "\/Library\/Developer\/CoreSimulator\/Volumes\/iOS_22G86\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/iOS 18.6.simruntime",
+      "availabilityError": "The runtime's disk image isn't mounted.",
+      "buildversion": "22G86",
+      "platform": "iOS",
+      "runtimeRoot": "\/Library\/Developer\/CoreSimulator\/Volumes\/iOS_22G86\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/iOS 18.6.simruntime\/Contents\/Resources\/RuntimeRoot",
+      "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-6",
+      "version": "18.6",
+      "isInternal": false,
+      "isAvailable": false,
+      "name": "iOS 18.6",
+      "supportedDeviceTypes": []
+    },
+    {
+      "bundlePath": "\/Library\/Developer\/CoreSimulator\/Volumes\/iOS_23B80\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/iOS 26.1.simruntime",
+      "buildversion": "23B80",
+      "platform": "iOS",
+      "runtimeRoot": "\/Library\/Developer\/CoreSimulator\/Volumes\/iOS_23B80\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/iOS 26.1.simruntime\/Contents\/Resources\/RuntimeRoot",
+      "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-1",
+      "version": "26.1",
+      "isInternal": false,
+      "isAvailable": true,
+      "name": "iOS 26.1",
+      "supportedDeviceTypes": [
+        {
+          "bundlePath": "\/Applications\/Xcode.app\/Contents\/Developer\/Platforms\/iPhoneOS.platform\/Library\/Developer\/CoreSimulator\/Profiles\/DeviceTypes\/iPhone 17 Pro.simdevicetype",
+          "name": "iPhone 17 Pro",
+          "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+          "productFamily": "iPhone"
+        }
+      ]
+    },
+    {
+      "bundlePath": "\/Library\/Developer\/CoreSimulator\/Volumes\/watchOS_23S303\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/watchOS 26.1.simruntime",
+      "buildversion": "23S303",
+      "platform": "watchOS",
+      "runtimeRoot": "\/Library\/Developer\/CoreSimulator\/Volumes\/watchOS_23S303\/Library\/Developer\/CoreSimulator\/Profiles\/Runtimes\/watchOS 26.1.simruntime\/Contents\/Resources\/RuntimeRoot",
+      "identifier": "com.apple.CoreSimulator.SimRuntime.watchOS-26-1",
+      "version": "26.1",
+      "isInternal": false,
+      "isAvailable": true,
+      "name": "watchOS 26.1",
+      "supportedDeviceTypes": [
+        {
+          "bundlePath": "\/Applications\/Xcode.app\/Contents\/Developer\/Platforms\/WatchOS.platform\/Library\/Developer\/CoreSimulator\/Profiles\/DeviceTypes\/Apple Watch Series 11 (46mm).simdevicetype",
+          "name": "Apple Watch Series 11 (46mm)",
+          "identifier": "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm",
+          "productFamily": "Apple Watch"
+        }
+      ]
+    }
+  ]
+}

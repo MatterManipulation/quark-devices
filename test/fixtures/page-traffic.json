@@ -1,0 +1,477 @@
+{
+  "version": {
+    "Android-Package": "dev.matter.pagetest",
+    "Browser": "Chrome/160.0.8171.0",
+    "File-Path-Style": "posix",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/160.0.8171.0 Mobile Safari/537.36",
+    "V8-Version": "16.0.85",
+    "WebKit-Version": "537.36 (@96c4a2734b92dc38701c139d3e5a720c44528e91)",
+    "webSocketDebuggerUrl": "ws://localhost/devtools/browser"
+  },
+  "list": [
+    {
+      "description": "{\"attached\":true,\"empty\":false,\"height\":2010,\"never_attached\":false,\"screenX\":0,\"screenY\":246,\"visible\":true,\"width\":1080}",
+      "devtoolsFrontendUrl": "https://chrome-devtools-frontend.appspot.com/serve_rev/@96c4a2734b92dc38701c139d3e5a720c44528e91/inspector.html?ws=localhost/devtools/page/C5F3472306F287F8C6F344A40A0D3590",
+      "id": "C5F3472306F287F8C6F344A40A0D3590",
+      "title": "Page test \u202e?t=SECRETTITLE https://a.example.test/x?k=SECRET9",
+      "type": "page",
+      "url": "https://app.example.test/home?session=SECRET0#f",
+      "webSocketDebuggerUrl": "ws://localhost/devtools/page/C5F3472306F287F8C6F344A40A0D3590"
+    }
+  ],
+  "messages": [
+    {
+      "method": "Console.messageAdded",
+      "params": {
+        "message": {
+          "source": "console-api",
+          "level": "log",
+          "text": "hello [object Object] 1,2 see https://api.example.test/v1?token=SECRET2#frag and /rel?x=SECRET6 and http://192.168.1.5/ok?shown=1",
+          "url": "https://app.example.test/home?session=SECRET0",
+          "line": 1,
+          "column": 380
+        }
+      }
+    },
+    {
+      "method": "Console.messageAdded",
+      "params": {
+        "message": {
+          "source": "console-api",
+          "level": "warning",
+          "text": "careful",
+          "url": "https://app.example.test/home?session=SECRET0",
+          "line": 1,
+          "column": 519
+        }
+      }
+    },
+    {
+      "method": "Console.messageAdded",
+      "params": {
+        "message": {
+          "source": "console-api",
+          "level": "error",
+          "text": "Error: boom",
+          "url": "https://app.example.test/home?session=SECRET0",
+          "line": 1,
+          "column": 543
+        }
+      }
+    },
+    {
+      "method": "Console.messageAdded",
+      "params": {
+        "message": {
+          "source": "console-api",
+          "level": "log",
+          "text": "[object Object]",
+          "url": "https://app.example.test/home?session=SECRET0",
+          "line": 1,
+          "column": 686
+        }
+      }
+    },
+    {
+      "method": "Console.messageAdded",
+      "params": {
+        "message": {
+          "source": "console-api",
+          "level": "log",
+          "text": "Error: detect",
+          "url": "https://app.example.test/home?session=SECRET0",
+          "line": 1,
+          "column": 824
+        }
+      }
+    },
+    { "id": 1, "result": {} },
+    {
+      "method": "Log.entryAdded",
+      "params": {
+        "entry": {
+          "source": "network",
+          "level": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "timestamp": 1795588333603.061,
+          "url": "https://app.example.test/missing?q=SECRET3",
+          "networkRequestId": "7721.6"
+        }
+      }
+    },
+    { "id": 2, "result": {} },
+    {
+      "method": "Page.lifecycleEvent",
+      "params": {
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "name": "commit",
+        "timestamp": 405406.453052
+      }
+    },
+    {
+      "method": "Page.lifecycleEvent",
+      "params": {
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "name": "DOMContentLoaded",
+        "timestamp": 405406.53145
+      }
+    },
+    {
+      "method": "Page.lifecycleEvent",
+      "params": {
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "name": "load",
+        "timestamp": 405406.532356
+      }
+    },
+    {
+      "method": "Page.lifecycleEvent",
+      "params": {
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "name": "networkAlmostIdle",
+        "timestamp": 405406.532057
+      }
+    },
+    { "id": 3, "result": {} },
+    { "id": 4, "result": {} },
+    {
+      "id": 5,
+      "result": {
+        "metrics": [
+          { "name": "Timestamp", "value": 405448.845651 },
+          { "name": "AudioHandlers", "value": 0 },
+          { "name": "AudioWorkletProcessors", "value": 0 },
+          { "name": "Documents", "value": 2 },
+          { "name": "Frames", "value": 1 },
+          { "name": "JSEventListeners", "value": 1 },
+          { "name": "LayoutObjects", "value": 16 },
+          { "name": "MediaKeySessions", "value": 0 },
+          { "name": "MediaKeys", "value": 0 },
+          { "name": "Nodes", "value": 27 },
+          { "name": "Resources", "value": 74 },
+          { "name": "ContextLifecycleStateObservers", "value": 2 },
+          { "name": "V8PerContextDatas", "value": 1 },
+          { "name": "WorkerGlobalScopes", "value": 0 },
+          { "name": "UACSSResources", "value": 0 },
+          { "name": "RTCPeerConnections", "value": 0 },
+          { "name": "ResourceFetchers", "value": 2 },
+          { "name": "AdSubframes", "value": 0 },
+          { "name": "DetachedScriptStates", "value": 0 },
+          { "name": "ArrayBufferContents", "value": 0 },
+          { "name": "LayoutCount", "value": 0 },
+          { "name": "RecalcStyleCount", "value": 0 },
+          { "name": "LayoutDuration", "value": 0 },
+          { "name": "RecalcStyleDuration", "value": 0 },
+          { "name": "DevToolsCommandDuration", "value": 2.8e-5 },
+          { "name": "ScriptDuration", "value": 0 },
+          { "name": "V8CompileDuration", "value": 0 },
+          { "name": "TaskDuration", "value": 3.7e-5 },
+          { "name": "TaskOtherDuration", "value": 9e-6 },
+          { "name": "ThreadTime", "value": 0.000176 },
+          { "name": "ProcessTime", "value": 0.67 },
+          { "name": "JSHeapUsedSize", "value": 490508 },
+          { "name": "JSHeapTotalSize", "value": 1310720 },
+          { "name": "FirstMeaningfulPaint", "value": 405406.65016 },
+          { "name": "DomContentLoaded", "value": 405406.531439 },
+          { "name": "NavigationStart", "value": 405406.443259 }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "result": {
+        "frameTree": {
+          "frame": {
+            "id": "C5F3472306F287F8C6F344A40A0D3590",
+            "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+            "url": "https://app.example.test/home?session=SECRET0",
+            "urlFragment": "#f",
+            "domainAndRegistry": "example.test",
+            "securityOrigin": "https://app.example.test",
+            "securityOriginDetails": { "isLocalhost": false },
+            "mimeType": "text/html",
+            "adFrameStatus": { "adFrameType": "none" },
+            "secureContextType": "Secure",
+            "crossOriginIsolatedContextType": "NotIsolated",
+            "gatedAPIFeatures": []
+          },
+          "resources": [
+            {
+              "url": "https://app.example.test/a.css",
+              "type": "Stylesheet",
+              "mimeType": "text/css",
+              "contentSize": 0
+            },
+            {
+              "url": "https://app.example.test/pic.png?sig=SECRET1",
+              "type": "Image",
+              "mimeType": "text/plain",
+              "contentSize": 0
+            }
+          ]
+        }
+      }
+    },
+    { "id": 7, "result": {} },
+    {
+      "method": "Network.requestWillBeSent",
+      "params": {
+        "requestId": "7721.78",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "documentURL": "https://app.example.test/home?session=SECRET0",
+        "request": {
+          "url": "https://app.example.test/poll?n=1795588376198&s=SECRET4",
+          "method": "GET",
+          "headers": {
+            "sec-ch-ua-platform": "\"Android\"",
+            "Referer": "https://app.example.test/home?session=SECRET0",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/160.0.8171.0 Mobile Safari/537.36",
+            "sec-ch-ua": "\"Chromium\";v=\"160\", \"Android WebView\";v=\"160\", \"Not)A;Brand\";v=\"99\"",
+            "sec-ch-ua-mobile": "?1"
+          },
+          "mixedContentType": "none",
+          "initialPriority": "High",
+          "referrerPolicy": "strict-origin-when-cross-origin",
+          "isSameSite": true
+        },
+        "timestamp": 405449.132518,
+        "wallTime": 1795588376.199689,
+        "initiator": {
+          "type": "script",
+          "stack": {
+            "callFrames": [
+              {
+                "functionName": "",
+                "scriptId": "3",
+                "url": "https://app.example.test/home?session=SECRET0",
+                "lineNumber": 0,
+                "columnNumber": 920
+              }
+            ]
+          }
+        },
+        "redirectHasExtraInfo": false,
+        "type": "Fetch",
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "hasUserGesture": false
+      }
+    },
+    {
+      "method": "Network.responseReceived",
+      "params": {
+        "requestId": "7721.78",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "timestamp": 405449.202585,
+        "type": "Fetch",
+        "response": {
+          "url": "https://app.example.test/poll?n=1795588376198&s=SECRET4",
+          "status": 200,
+          "statusText": "OK",
+          "headers": {
+            "Cache-Control": "no-store",
+            "Client-Via": "shouldInterceptRequest",
+            "Content-Length": "50",
+            "Content-Type": "text/plain"
+          },
+          "mimeType": "text/plain",
+          "charset": "utf-8",
+          "connectionReused": false,
+          "connectionId": 0,
+          "fromDiskCache": false,
+          "fromServiceWorker": false,
+          "fromPrefetchCache": false,
+          "encodedDataLength": -1,
+          "protocol": "http/1.1",
+          "alternateProtocolUsage": "alternativeJobWonWithoutRace",
+          "securityState": "unknown"
+        },
+        "hasExtraInfo": false,
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590"
+      }
+    },
+    {
+      "method": "Network.dataReceived",
+      "params": {
+        "requestId": "7721.78",
+        "timestamp": 405449.203568,
+        "dataLength": 50,
+        "encodedDataLength": 0
+      }
+    },
+    {
+      "method": "Network.requestWillBeSent",
+      "params": {
+        "requestId": "7721.79",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "documentURL": "https://app.example.test/home?session=SECRET0",
+        "request": {
+          "url": "https://app.example.test/poll?n=1795588376799&s=SECRET4",
+          "method": "GET",
+          "headers": {
+            "sec-ch-ua-platform": "\"Android\"",
+            "Referer": "https://app.example.test/home?session=SECRET0",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/160.0.8171.0 Mobile Safari/537.36",
+            "sec-ch-ua": "\"Chromium\";v=\"160\", \"Android WebView\";v=\"160\", \"Not)A;Brand\";v=\"99\"",
+            "sec-ch-ua-mobile": "?1"
+          },
+          "mixedContentType": "none",
+          "initialPriority": "High",
+          "referrerPolicy": "strict-origin-when-cross-origin",
+          "isSameSite": true
+        },
+        "timestamp": 405449.732921,
+        "wallTime": 1795588376.799962,
+        "initiator": {
+          "type": "script",
+          "stack": {
+            "callFrames": [
+              {
+                "functionName": "",
+                "scriptId": "3",
+                "url": "https://app.example.test/home?session=SECRET0",
+                "lineNumber": 0,
+                "columnNumber": 920
+              }
+            ]
+          }
+        },
+        "redirectHasExtraInfo": false,
+        "type": "Fetch",
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "hasUserGesture": false
+      }
+    },
+    {
+      "method": "Network.responseReceived",
+      "params": {
+        "requestId": "7721.79",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "timestamp": 405449.802887,
+        "type": "Fetch",
+        "response": {
+          "url": "https://app.example.test/poll?n=1795588376799&s=SECRET4",
+          "status": 200,
+          "statusText": "OK",
+          "headers": {
+            "Cache-Control": "no-store",
+            "Client-Via": "shouldInterceptRequest",
+            "Content-Length": "50",
+            "Content-Type": "text/plain"
+          },
+          "mimeType": "text/plain",
+          "charset": "utf-8",
+          "connectionReused": false,
+          "connectionId": 0,
+          "fromDiskCache": false,
+          "fromServiceWorker": false,
+          "fromPrefetchCache": false,
+          "encodedDataLength": -1,
+          "protocol": "http/1.1",
+          "alternateProtocolUsage": "alternativeJobWonWithoutRace",
+          "securityState": "unknown"
+        },
+        "hasExtraInfo": false,
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590"
+      }
+    },
+    {
+      "method": "Network.dataReceived",
+      "params": {
+        "requestId": "7721.79",
+        "timestamp": 405449.803918,
+        "dataLength": 50,
+        "encodedDataLength": 0
+      }
+    },
+    {
+      "method": "Network.requestWillBeSent",
+      "params": {
+        "requestId": "7721.80",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "documentURL": "https://app.example.test/home?session=SECRET0",
+        "request": {
+          "url": "https://app.example.test/poll?n=1795588377399&s=SECRET4",
+          "method": "GET",
+          "headers": {
+            "sec-ch-ua-platform": "\"Android\"",
+            "Referer": "https://app.example.test/home?session=SECRET0",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/160.0.8171.0 Mobile Safari/537.36",
+            "sec-ch-ua": "\"Chromium\";v=\"160\", \"Android WebView\";v=\"160\", \"Not)A;Brand\";v=\"99\"",
+            "sec-ch-ua-mobile": "?1"
+          },
+          "mixedContentType": "none",
+          "initialPriority": "High",
+          "referrerPolicy": "strict-origin-when-cross-origin",
+          "isSameSite": true
+        },
+        "timestamp": 405450.332805,
+        "wallTime": 1795588377.399854,
+        "initiator": {
+          "type": "script",
+          "stack": {
+            "callFrames": [
+              {
+                "functionName": "",
+                "scriptId": "3",
+                "url": "https://app.example.test/home?session=SECRET0",
+                "lineNumber": 0,
+                "columnNumber": 920
+              }
+            ]
+          }
+        },
+        "redirectHasExtraInfo": false,
+        "type": "Fetch",
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590",
+        "hasUserGesture": false
+      }
+    },
+    {
+      "method": "Network.responseReceived",
+      "params": {
+        "requestId": "7721.80",
+        "loaderId": "BA366E5EC128055C228081F7F88EB4AA",
+        "timestamp": 405450.40338,
+        "type": "Fetch",
+        "response": {
+          "url": "https://app.example.test/poll?n=1795588377399&s=SECRET4",
+          "status": 200,
+          "statusText": "OK",
+          "headers": {
+            "Cache-Control": "no-store",
+            "Client-Via": "shouldInterceptRequest",
+            "Content-Length": "50",
+            "Content-Type": "text/plain"
+          },
+          "mimeType": "text/plain",
+          "charset": "utf-8",
+          "connectionReused": false,
+          "connectionId": 0,
+          "fromDiskCache": false,
+          "fromServiceWorker": false,
+          "fromPrefetchCache": false,
+          "encodedDataLength": -1,
+          "protocol": "http/1.1",
+          "alternateProtocolUsage": "alternativeJobWonWithoutRace",
+          "securityState": "unknown"
+        },
+        "hasExtraInfo": false,
+        "frameId": "C5F3472306F287F8C6F344A40A0D3590"
+      }
+    },
+    {
+      "method": "Network.dataReceived",
+      "params": {
+        "requestId": "7721.80",
+        "timestamp": 405450.405202,
+        "dataLength": 50,
+        "encodedDataLength": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+/* Devices' glyphs, and Matter's mark while an agent acts. */
+
+.devices-icon {
+  display: block;
+  flex: none;
+}
+
+/* Matter's dotted mark turns a step at a time while an agent acts; still under reduced motion. */
+.devices-agent-mark {
+  flex: none;
+  color: var(--matter-accent);
+  animation: devices-turn 1.6s steps(8) infinite;
+}
+
+@keyframes devices-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devices-agent-mark {
+    animation: none;
+  }
+}
+
+.devices-icon-16 {
+  width: 16px;
+  height: 16px;
+}
+.devices-icon-28 {
+  width: 28px;
+  height: 28px;
+}
