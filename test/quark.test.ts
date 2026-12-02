@@ -88,15 +88,19 @@ it.effect(
       expect(
         (yield* Effect.flip(quark.call(Devices.power, { id: "missing", on: true })))._tag,
       ).toBe("DEVICE_NOT_FOUND");
-      if (offer.systemAdb) {
-        // With no adb on PATH, Install adb holds Devices: the person can't allow its actions yet.
+      if (offer.systemAdb || (offer.tools && !offer.simulator)) {
+        // With no adb on PATH, Install adb holds Devices; where Google makes the
+        // tools and none are downloaded, Get Android tools does: the person
+        // can't allow its actions yet.
+        const label = offer.systemAdb ? "Install adb" : "Get Android tools";
         expect((yield* Effect.flip(quark.permit("use", true))).message).toBe(
-          "Devices needs setting up first: Install adb",
+          `Devices needs setting up first: ${label}`,
         );
-        expect(quark.setup).toEqual([{ page: "setup", label: "Install adb" }]);
-        expect((yield* Effect.flip(quark.call(Devices.act, { action: "get-tools" })))._tag).toBe(
-          "NOT_ON_THIS_COMPUTER",
-        );
+        expect(quark.setup).toEqual([{ page: "setup", label }]);
+        if (offer.systemAdb)
+          expect((yield* Effect.flip(quark.call(Devices.act, { action: "get-tools" })))._tag).toBe(
+            "NOT_ON_THIS_COMPUTER",
+          );
         return;
       }
       // A computer that runs none of it has nothing to set up, so nothing holds the action.
@@ -107,8 +111,6 @@ it.effect(
           quark.agent.call(Devices.use, { id: "missing", args: ["snapshot", "-i"] }),
         ))._tag,
       ).toBe("DEVICE_NOT_FOUND");
-      if (offer.tools && !offer.simulator)
-        expect(quark.setup).toEqual([{ page: "setup", label: "Get Android tools" }]);
       if (!runsSomething) {
         expect(quark.setup).toEqual([]);
         expect((yield* quark.read(Devices.state)).guidance.kind).toBe("unsupported");
