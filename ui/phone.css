@@ -76,13 +76,6 @@
   line-height: var(--matter-target);
 }
 
-.devices-needs {
-  color: var(--matter-warn);
-}
-.devices-list[data-phone] svg {
-  display: block;
-}
-
 /* —— A device's page —— */
 
 /* Its picture runs on under the bar, and ends over it. */

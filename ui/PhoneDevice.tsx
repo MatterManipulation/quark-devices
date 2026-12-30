@@ -13,28 +13,26 @@ import {
   WindowDock,
   type WindowLead,
 } from "@matter/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Device, DevicesState } from "../src/service.js";
 import { devicesService } from "../src/service.js";
 import type { Starting } from "./DeviceStage.js";
 import { Guide, HelpView } from "./Guide.js";
 import { useElsewhere } from "./here.js";
 import { AgentMark } from "./icons.js";
+import { dropPicture, keepPicture, usePicture, usePictureKey } from "./pictures.js";
 import { type Sections, WAITING } from "./stage.js";
 import { type Tool, useFarTools } from "./tools.js";
 import "./phone.css";
 
-/** Each device's last picture, by its id, while the page lives: it shows until a new one comes. */
-const lastTaken = new Map<string, string>();
-
-function usePicture(id: string, ready: boolean) {
+/** The device's last picture, which shows until a new one comes. */
+function useTaken(id: string, ready: boolean) {
   const { run, busy, problem } = useCall(devicesService.takeScreenshot);
-  const [path, setPath] = useState(() => lastTaken.get(id));
+  const key = usePictureKey(id);
+  const path = usePicture(key)?.path;
   const take = () =>
     void run({ id }).then((shot) => {
-      if (!shot.ok) return;
-      lastTaken.set(id, shot.value.path);
-      setPath(shot.value.path);
+      if (shot.ok) keepPicture(key, shot.value.path);
     });
   // One as the person opens it, and as it comes on.
   const inSight = useWindowInSight();
@@ -46,7 +44,7 @@ function usePicture(id: string, ready: boolean) {
       take();
     }
   });
-  return { path, take, busy, problem };
+  return { path, take, gone: () => dropPicture(key), busy, problem };
 }
 
 export function PhoneDevice({
@@ -65,7 +63,7 @@ export function PhoneDevice({
   const { id } = device;
   const ready = device.state === "ready";
   const where = useElsewhere();
-  const picture = usePicture(id, ready);
+  const picture = useTaken(id, ready);
   const stopping = useCall(devicesService.power);
   const tools = useFarTools(
     id,
@@ -138,6 +136,7 @@ export function PhoneDevice({
               className="devices-phone-picture"
               src={client.fileUrl(picture.path)}
               alt={`${device.name}'s screen`}
+              onError={picture.gone}
             />
           )}
         </>

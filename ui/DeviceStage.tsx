@@ -4,7 +4,7 @@
 import { DeviceClientProvider } from "@expo/hub-client";
 import type { QuarkClient } from "@matter/sdk/window";
 import { useCall } from "@matter/sdk/window";
-import { Button, ProblemNotice, useWindowInSight } from "@matter/ui";
+import { Button, ProblemNotice } from "@matter/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Device, DevicesState, Screen as ScreenOf, Sizes } from "../src/service.js";
 import { devicesService } from "../src/service.js";
@@ -18,6 +18,7 @@ import { useSize } from "./Resize.js";
 import { frameShape } from "./shape.js";
 import { firstToStart, quietSides, type Sections, WAITING } from "./stage.js";
 import { ToolButton } from "./Toolbar.js";
+import { useVisible } from "./use-visible.js";
 
 export type Problem = Parameters<typeof ProblemNotice>[0]["problem"];
 
@@ -110,23 +111,6 @@ export function StageRow({
       ))}
     </div>
   );
-}
-
-/** Whether `element` shows: in a window the person can see (Matter says so),
- * and in view on the stage. Without a way to tell the second, it is. */
-function useVisible(element: Element | null): boolean {
-  const [inView, setInView] = useState(true);
-  const windowInSight = useWindowInSight();
-  useEffect(() => {
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      const last = entries.at(-1);
-      if (last) setInView(last.isIntersecting);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return inView && windowInSight;
 }
 
 interface StageProps {
