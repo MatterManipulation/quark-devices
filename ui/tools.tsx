@@ -3,7 +3,7 @@
 import { useDeviceClient } from "@expo/hub-client";
 import type { QuarkClient } from "@matter/sdk/window";
 import { useCall, useRead } from "@matter/sdk/window";
-import { Button, ProblemNotice, TextField } from "@matter/ui";
+import { Button, ModalBackdrop, ModalPanel, ProblemNotice, TextField, useInHand } from "@matter/ui";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import type { Appearance, Screen } from "../src/service.js";
 import { devicesService } from "../src/service.js";
@@ -79,16 +79,24 @@ export interface ToolsInput {
   viewed: boolean;
 }
 
+/** The tools that go through the backend, which work from anywhere: the ones a
+ * phone has. */
+export function useFarTools(id: string, appearanceReady: boolean) {
+  return {
+    appearance: useAppearanceTool(id, appearanceReady),
+    link: useLinkTool(id),
+    devMenu: useDevMenuTool(id),
+  };
+}
+
 /** Every tool the device has now, in the column's order. */
 export function useTools(input: ToolsInput): Tool[] {
   const { id, platform, phone, live, logs, stop, held } = input;
   const device = useDeviceClient();
   const android = platform === "android";
   const press = (button: "back" | "home" | "recents") => () => device.pressButton(button);
-  const appearance = useAppearanceTool(id, input.appearanceReady);
+  const { appearance, link, devMenu } = useFarTools(id, input.appearanceReady);
   const screenshot = useScreenshotTool(id, input.client);
-  const link = useLinkTool(id);
-  const devMenu = useDevMenuTool(id);
   const resume = useResumeTool(id);
   const reloads = takesReload(platform, device.foregroundApp);
   // Its buttons, turning and reloading go through the device view: while it
@@ -334,28 +342,49 @@ function useLinkTool(id: string): Tool {
 function OpenLink({ id, close }: { id: string; close: () => void }) {
   const opening = useCall(devicesService.openLink);
   const [url, setUrl] = useState("");
+  const inHand = useInHand();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void opening.run({ id, url }).then((opened) => {
       if (opened.ok) close();
     });
   };
+  const field = (
+    <TextField
+      aria-label="Link to open on the device"
+      placeholder="https:// or myapp://"
+      autoFocus
+      value={url}
+      onChange={(event) => setUrl(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") close();
+      }}
+    />
+  );
+  const problem = opening.problem && <ProblemNotice problem={opening.problem} />;
+  const off = opening.busy || !url.trim();
+  if (inHand)
+    return (
+      <ModalBackdrop onClose={close}>
+        <ModalPanel as="form" width="narrow" aria-label="Open a link" onSubmit={submit}>
+          <h2>Open a link</h2>
+          {field}
+          {problem}
+          <footer>
+            <Button type="submit" variant="primary" disabled={off}>
+              Open
+            </Button>
+          </footer>
+        </ModalPanel>
+      </ModalBackdrop>
+    );
   return (
     <form className="devices-popover" onSubmit={submit}>
-      <TextField
-        aria-label="Link to open on the device"
-        placeholder="https:// or myapp://"
-        autoFocus
-        value={url}
-        onChange={(event) => setUrl(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") close();
-        }}
-      />
-      <Button type="submit" size="sm" variant="primary" disabled={opening.busy || !url.trim()}>
+      {field}
+      <Button type="submit" size="sm" variant="primary" disabled={off}>
         Open
       </Button>
-      {opening.problem && <ProblemNotice problem={opening.problem} />}
+      {problem}
     </form>
   );
 }

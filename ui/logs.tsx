@@ -5,10 +5,13 @@ import {
   Button,
   CopyButton,
   ProblemNotice,
+  SearchField,
   Segmented,
   TextField,
   Tooltip,
   useWindowInSight,
+  WindowActions,
+  WindowDock,
 } from "@matter/ui";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { logLineText, logMatches } from "../src/log-lines.js";
@@ -47,13 +50,16 @@ export function LogsPanel({
   ready,
   app,
   close,
+  page = false,
 }: {
   id: string;
   name: string;
   /** Whether the device can be read now. */
   ready: boolean;
   app: LogApp | null;
-  close: () => void;
+  close?: () => void;
+  /** A phone's page of its own, whose head and bar hold its tools. */
+  page?: boolean;
 }) {
   // The app on screen is known only through the device view, at the
   // computer: elsewhere, or before the view is ready, the log is the whole
@@ -88,57 +94,103 @@ export function LogsPanel({
     if (element && atEnd.current) element.scrollTop = element.scrollHeight;
   }, [shown]);
 
+  const copied = () => shown.map(logLineText).join("\n");
   const problem = following.problem ?? (pulled.problem ? { message: pulled.problem } : undefined);
 
   return (
-    <section className="devices-logs" aria-label={`Log of ${name}`}>
-      <header className="devices-logs-head">
-        <h2>{name}</h2>
-        {knowsApp && (
-          <Segmented<"app" | "whole">
-            label="Whose log"
-            value={whole ? "whole" : "app"}
-            options={[
-              { value: "app", label: app?.label ?? "App on screen" },
-              { value: "whole", label: "Whole device" },
+    <section
+      className="devices-logs"
+      aria-label={`Log of ${name}`}
+      data-page={page ? "" : undefined}
+    >
+      {page && (
+        <>
+          <WindowActions
+            actions={[
+              {
+                label: "Errors only",
+                icon: "warning",
+                pressed: errors,
+                onSelect: () => setErrors(!errors),
+              },
             ]}
-            onChange={(value) => setWhole(value === "whole")}
+            more={[
+              [
+                {
+                  label: "Copy the log",
+                  icon: "copy",
+                  disabled: shown.length === 0,
+                  onSelect: () => void navigator.clipboard.writeText(copied()),
+                },
+                {
+                  label: "Clear the log",
+                  icon: "delete",
+                  disabled: lines.length === 0,
+                  onSelect: clear,
+                },
+              ],
+            ]}
           />
-        )}
-        <TextField
-          size="sm"
-          className="devices-logs-search"
-          aria-label="Search the log"
-          placeholder="Search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Tooltip label="Errors only">
-          <Button
-            type="button"
-            className="devices-logs-errors"
-            variant="ghost"
-            active={errors}
-            aria-pressed={errors}
-            onClick={() => setErrors(!errors)}
-            icon={<Icon name="warn" size={16} />}
+          <WindowDock label="Log">
+            <SearchField
+              variant="quiet"
+              label="Search the log"
+              value={search}
+              onValue={setSearch}
+            />
+          </WindowDock>
+        </>
+      )}
+      {!page && (
+        <header className="devices-logs-head">
+          <h2>{name}</h2>
+          {knowsApp && (
+            <Segmented<"app" | "whole">
+              label="Whose log"
+              value={whole ? "whole" : "app"}
+              options={[
+                { value: "app", label: app?.label ?? "App on screen" },
+                { value: "whole", label: "Whole device" },
+              ]}
+              onChange={(value) => setWhole(value === "whole")}
+            />
+          )}
+          <TextField
+            size="sm"
+            className="devices-logs-search"
+            aria-label="Search the log"
+            placeholder="Search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        </Tooltip>
-        <CopyButton
-          text={() => shown.map(logLineText).join("\n")}
-          label="Copy the log"
-          disabled={shown.length === 0}
-        />
-        <LogTool label="Clear the log" icon="trash" disabled={lines.length === 0} onClick={clear} />
-        <Tooltip label="Close the log">
-          <Button
-            type="button"
-            className="devices-logs-close"
-            onClick={close}
-            icon={<Icon name="close" size={16} />}
+          <Tooltip label="Errors only">
+            <Button
+              type="button"
+              className="devices-logs-errors"
+              variant="ghost"
+              active={errors}
+              aria-pressed={errors}
+              onClick={() => setErrors(!errors)}
+              icon={<Icon name="warn" size={16} />}
+            />
+          </Tooltip>
+          <CopyButton text={copied} label="Copy the log" disabled={shown.length === 0} />
+          <LogTool
+            label="Clear the log"
+            icon="trash"
+            disabled={lines.length === 0}
+            onClick={clear}
           />
-        </Tooltip>
-      </header>
+          <Tooltip label="Close the log">
+            <Button
+              type="button"
+              className="devices-logs-close"
+              onClick={close}
+              icon={<Icon name="close" size={16} />}
+            />
+          </Tooltip>
+        </header>
+      )}
       {problem && (
         <div className="devices-logs-problem">
           <ProblemNotice problem={problem} />

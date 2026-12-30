@@ -1,0 +1,172 @@
+/* Devices on a phone: its list, a device's page (PhoneDevice.tsx) and its log.
+   Text, rows and targets take Matter's sizes. */
+
+/* —— Guidance: nothing listed, a phone to connect, or a device that needs something ——
+   Its words from the page's top, on the page's own ground. */
+
+.devices-phone-guide {
+  height: 100%;
+}
+.devices-phone > .devices-phone-guide {
+  height: auto;
+  padding: 0 var(--matter-gutter);
+}
+.devices-phone-guide :is(.devices-none, .devices-connect) {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 8px var(--matter-gutter) 16px;
+}
+.devices-phone-guide .devices-none-body {
+  max-width: none;
+}
+/* The page's head says it. */
+.devices-phone-guide .devices-connect > h1 {
+  display: none;
+}
+.devices-phone-guide .devices-none-kind h2 {
+  font-size: var(--matter-size-body);
+}
+.devices-phone-guide :is(p, .devices-steps) {
+  font-size: var(--matter-size-small);
+}
+.devices-phone-guide .devices-callout {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.devices-phone-guide .devices-form {
+  width: 100%;
+}
+.devices-phone-guide .devices-form > button {
+  align-self: stretch;
+}
+
+/* —— The list —— */
+
+.devices-lists:has(> [data-phone]) {
+  --matter-computer-inset: var(--matter-gutter);
+}
+.devices-list[data-phone] {
+  gap: 8px;
+  padding: 0;
+}
+.devices-list[data-phone] .devices-section-head {
+  min-height: 0;
+  margin: 0;
+  padding: 8px var(--matter-gutter) 4px;
+}
+.devices-list[data-phone] .devices-section-head h2 {
+  font-size: var(--matter-size-caption);
+  font-weight: 500;
+}
+.devices-list[data-phone] .devices-row {
+  min-height: var(--matter-row-tall);
+  gap: 14px;
+  padding: 8px var(--matter-gutter);
+  border-radius: 0;
+  background: none;
+}
+.devices-list[data-phone] .devices-row:active {
+  background: var(--matter-press);
+}
+.devices-list[data-phone] .devices-row-text {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+}
+.devices-list[data-phone] .devices-row-text > * {
+  grid-column: 1;
+}
+.devices-list[data-phone] .devices-row-dot {
+  display: none;
+}
+.devices-list[data-phone] .devices-row-name {
+  color: var(--matter-text-strong);
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+}
+.devices-list[data-phone]
+  :is(.devices-row-detail, .devices-section-said, .devices-computer-said, .devices-quiet-link) {
+  font-size: var(--matter-size-small);
+}
+.devices-list[data-phone] .devices-runtime {
+  margin: 0;
+  padding: 4px var(--matter-gutter);
+  font-size: var(--matter-size-caption);
+}
+.devices-list[data-phone] .devices-tablets summary {
+  min-height: var(--matter-target);
+  padding: 0 var(--matter-gutter);
+  font-size: var(--matter-size-small);
+  line-height: var(--matter-target);
+}
+.devices-list[data-phone] :is(.devices-section-said, .devices-computer-said, .devices-quiet-link) {
+  padding-inline: var(--matter-gutter);
+}
+
+.devices-list[data-phone] .devices-row[data-waiting] .devices-row-detail {
+  color: var(--matter-warn);
+}
+
+/* —— A device's page —— */
+
+/* Its picture runs on under the bar, and ends over it. */
+.devices-phone {
+  box-sizing: border-box;
+  height: calc(100% + var(--matter-bar-room));
+  margin-bottom: calc(-1 * var(--matter-bar-room));
+  padding-bottom: var(--matter-bar-room);
+  overflow-y: auto;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+}
+.devices-phone-said {
+  margin: 0;
+  padding: 8px var(--matter-gutter);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+.devices-phone-picture {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.devices-phone > .devices-tool-note {
+  display: block;
+  padding: 8px var(--matter-gutter);
+}
+.devices-phone-driver {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  padding: 8px var(--matter-gutter);
+  background: color-mix(in srgb, var(--matter-accent) 7%, transparent);
+}
+.devices-phone-driver > .devices-agent-mark {
+  width: 20px;
+  height: 20px;
+}
+.devices-phone-driver > p {
+  flex: 1;
+  margin: 0;
+  color: var(--matter-text-strong);
+  font-size: var(--matter-size-body);
+  font-weight: 500;
+}
+
+/* —— The log: a page of its own —— */
+
+.devices-logs[data-page] {
+  height: 100%;
+  border: 0;
+  background: none;
+}
+.devices-logs[data-page] .devices-logs-lines {
+  font-size: var(--matter-size-code);
+}
+.devices-logs[data-page] :is(.devices-log-line, .devices-logs-problem, .devices-logs-empty) {
+  padding-inline: var(--matter-gutter);
+}
+.devices-logs[data-page] .devices-logs-empty {
+  font-size: var(--matter-size-small);
+}

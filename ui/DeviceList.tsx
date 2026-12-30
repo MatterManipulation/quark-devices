@@ -7,7 +7,7 @@ import {
   useEverywhere,
   useNavigate,
 } from "@matter/sdk/window";
-import { StatusDot, useSidebar } from "@matter/ui";
+import { StatusDot, useSidebar, WindowDock } from "@matter/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { KIND_TITLES } from "../src/kind-titles.js";
 import { type Device, type DevicesState, devicesService, type Section } from "../src/service.js";
@@ -33,6 +33,9 @@ type ListProps = Choosing & {
   computer?: string | undefined;
   /** What is said under its name: that it is looking, or why it couldn't. */
   said?: string | undefined;
+  /** On a phone each row says its device's state, Connect a phone is the
+   * bar's, and what there is to do with none listed is said here. */
+  phone?: { none: ReactNode } | undefined;
 };
 
 /** The sidebar: the devices of every computer that runs Devices at the
@@ -49,7 +52,7 @@ export function EveryDeviceList(own: ListProps) {
           computer.own ? (
             <DeviceList {...own} computer={computer.named ? computer.name : undefined} />
           ) : (
-            <OtherDevices computer={computer} />
+            <OtherDevices computer={computer} phone={own.phone} />
           )
         }
       </OnEach>
@@ -62,7 +65,13 @@ export function EveryDeviceList(own: ListProps) {
  * does as it opens (Matter holds its run as on screen while this list reads
  * it, so it looks as long as there): until it has answered it says it is
  * looking, and why if it couldn't. */
-function OtherDevices({ computer }: { computer: EverywhereReady<DevicesState> }) {
+function OtherDevices({
+  computer,
+  phone,
+}: {
+  computer: EverywhereReady<DevicesState>;
+  phone: ListProps["phone"];
+}) {
   const navigate = useNavigate<typeof views>();
   const discovering = useCall(devicesService.discover);
   const [asked, setAsked] = useState(false);
@@ -94,6 +103,7 @@ function OtherDevices({ computer }: { computer: EverywhereReady<DevicesState> })
       selected={undefined}
       choose={(id) => navigate("main", id === "connect" ? { connect: true } : { device: id })}
       setUp={() => navigate("main", {})}
+      phone={phone}
     />
   );
 }
@@ -106,6 +116,7 @@ export function DeviceList({
   computer,
   said,
   setUp,
+  phone,
 }: ListProps) {
   // A pick says so: a sidebar lying over the stage as a drawer is put away.
   const { picked } = useSidebar();
@@ -118,8 +129,32 @@ export function DeviceList({
   const [opened, setOpened] = useState<{ android?: boolean; ios?: boolean }>({});
   const androidQuiet = quiet.android && !opened.android;
   const iosQuiet = quiet.ios && !opened.ios;
+  const bar = phone && !setUp && sections.phones.state === "ready" && (
+    <WindowDock
+      label="Devices"
+      lead={{
+        label: "Connect a phone",
+        icon: "add",
+        quiet: true,
+        onSelect: () => pick("connect"),
+      }}
+    />
+  );
+  // With none listed a phone's list is what to do about it.
+  if (phone && !setUp && state.devices.length === 0)
+    return (
+      <>
+        {bar}
+        {phone.none}
+      </>
+    );
   return (
-    <nav className="devices-list" aria-label={computer ? `Devices on ${computer}` : "Devices"}>
+    <nav
+      className="devices-list"
+      aria-label={computer ? `Devices on ${computer}` : "Devices"}
+      data-phone={phone ? "" : undefined}
+    >
+      {bar}
       {said && <p className="devices-computer-said">{said}</p>}
       {SECTIONS.map(({ kind, title, guide }) => {
         const devices = state.devices.filter((device) => device.kind === kind);
@@ -137,6 +172,7 @@ export function DeviceList({
             selected={selected}
             choose={pick}
             setUp={setUp}
+            phone={phone !== undefined}
           />
         );
       })}
@@ -173,6 +209,7 @@ function ListSection({
   selected,
   choose,
   setUp,
+  phone,
 }: Choosing & {
   kind: Device["kind"];
   title: string;
@@ -180,10 +217,12 @@ function ListSection({
   devices: readonly Device[];
   drivers: DevicesState["drivers"];
   setUp: (() => void) | undefined;
+  phone: boolean;
 }) {
   const groups =
     kind === "simulator" ? [...new Set(devices.map((device) => device.detail))] : [undefined];
-  const connects = kind === "phone" && section.state === "ready";
+  // On a phone it is the bar's act.
+  const connects = kind === "phone" && section.state === "ready" && !phone;
   const needsFor =
     kind === "emulator"
       ? devices.find((device) => device.startable && device.state !== "ready")?.id
@@ -215,6 +254,7 @@ function ListSection({
         current={selected === device.id}
         agent={drivers[device.id] === "agents"}
         system={kind !== "simulator"}
+        state={phone}
         choose={choose}
       />
       {device.id === needsFor && help}
@@ -275,29 +315,35 @@ function DeviceRow({
   current,
   agent,
   system,
+  state,
   choose,
 }: {
   device: Device;
   current: boolean;
   agent: boolean;
   system: boolean;
+  /** Its state in words, which the dot alone says beside a stage. */
+  state: boolean;
   choose: (id: string) => void;
 }) {
   const moving = device.state === "starting" || device.state === "stopping";
   const waiting = device.state !== "ready" && device.state !== "off" && !moving;
+  const kept = system ? device.detail : undefined;
+  const now = agent ? "An agent is using it" : device.state === "ready" ? "On" : "Off";
   const detail = moving
     ? WAITING[device.state]
     : waiting
       ? "Needs you"
-      : system
-        ? device.detail
-        : undefined;
+      : state
+        ? [now, kept].filter(Boolean).join(" · ")
+        : kept;
   return (
     <button
       type="button"
       className="devices-row"
       aria-current={current || undefined}
       data-state={device.state}
+      data-waiting={state && waiting ? "" : undefined}
       data-device={device.id}
       onClick={() => choose(device.id)}
     >
@@ -312,9 +358,15 @@ function DeviceRow({
           </span>
         )}
         {/* The dot says it to the eye; this says it to a screen reader. */}
-        {device.state === "ready" && !agent && <span className="devices-hidden">, running</span>}
+        {device.state === "ready" && !agent && !state && (
+          <span className="devices-hidden">, running</span>
+        )}
       </span>
-      {agent ? <AgentMark label="An agent is using it" /> : waiting && <StatusDot tone="warn" />}
+      {agent ? (
+        <AgentMark label="An agent is using it" />
+      ) : (
+        waiting && !state && <StatusDot tone="warn" />
+      )}
     </button>
   );
 }

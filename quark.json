@@ -2,7 +2,7 @@
   "id": "devices",
   "title": "Devices",
   "version": "0.2.0",
-  "kit": "2026.11.30.14",
+  "kit": "2026.12.29.23",
   "description": "Android phones, Android emulators and iOS simulators that you and your agents use together.",
   "guides": [
     {
@@ -15,7 +15,7 @@
     },
     {
       "title": "Work on it",
-      "body": "Tap, drag and type on the screen (drag to scroll on Android), or use its toolbar: Back, Home, Recent apps, Rotate, Switch to light or Switch to dark, Take screenshot, Open a link and Show logs. Controls that don't fit go under **More**: its button, a right click on the toolbar, or Menu or Shift+F10. Drag the device’s lower right corner to resize it; double-click it or choose **Fit to window** to fit again. Drop an app file on its screen to install it. Its screen shows in Matter on your other computers that added this one too; on your phone its toolbar keeps what works from anywhere."
+      "body": "Tap, drag and type on the screen (drag to scroll on Android), or use its toolbar: Back, Home, Recent apps, Rotate, Switch to light or Switch to dark, Take screenshot, Open a link and Show logs. Controls that don't fit go under **More**: its button, a right click on the toolbar, or Menu or Shift+F10. Drag the device’s lower right corner to resize it; double-click it or choose **Fit to window** to fit again. Drop an app file on its screen to install it. Its screen shows in Matter on your other computers that added this one too; on your phone, a picture of it."
     },
     {
       "title": "With an agent",
