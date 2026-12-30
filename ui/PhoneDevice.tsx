@@ -20,7 +20,7 @@ import type { Starting } from "./DeviceStage.js";
 import { Guide, HelpView } from "./Guide.js";
 import { useElsewhere } from "./here.js";
 import { AgentMark } from "./icons.js";
-import { keepSmall, usePicture, usePictureKey } from "./pictures.js";
+import { isFresh, keepSmall, usePicture, usePictureKey } from "./pictures.js";
 import { drawSmall } from "./small.js";
 import { type Sections, WAITING } from "./stage.js";
 import { type Tool, useFarTools } from "./tools.js";
@@ -35,6 +35,7 @@ function useTaken(id: string, on: boolean) {
   const key = usePictureKey(id);
   const last = usePicture(key);
   const [whole, setWhole] = useState<{ url: string; at: number }>();
+  const latest = whole && whole.at >= (last?.at ?? 0) ? whole.url : undefined;
   const take = (fresh?: true) =>
     void glance(id, fresh).then((taken) => {
       if (!taken.ok) return;
@@ -45,18 +46,18 @@ function useTaken(id: string, on: boolean) {
         () => setWhole(undefined),
       );
     });
-  // One each time the person opens it (it stays drawn under the list), and as it comes on.
+  // One each time the person opens it (it stays drawn under the list and its
+  // log), unless its own is the latest and young, and as it comes on.
   const inSight = useWindowInSight();
   const taken = useRef(false);
   useEffect(() => {
     if (!on || !inSight) taken.current = false;
     else if (!taken.current) {
       taken.current = true;
-      take();
+      if (!latest || !isFresh(key)) take();
     }
   });
-  const url = whole && whole.at >= (last?.at ?? 0) ? whole.url : last?.small.url;
-  return { url, anew: () => take(true), busy, problem };
+  return { url: latest ?? last?.small.url, anew: () => take(true), busy, problem };
 }
 
 export function PhoneDevice({

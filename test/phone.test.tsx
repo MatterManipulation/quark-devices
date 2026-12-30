@@ -297,6 +297,33 @@ test("a device's page opened again takes a picture as at first, and shows no old
   expect(whole()).toEqual(wholeOf("Oda 3"));
 });
 
+test("back from its log a device's page keeps its picture while that is young, unless the device went off meanwhile", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const pia = phoneNamed("Pia");
+  const { run, frame, state } = await draw([pia], viewOf);
+  await act(async () => tile("Pia").click());
+  const asked = () => run.callsOf(devicesService.glance).length;
+  const first = asked();
+  const log = async () => {
+    await act(async () => frame.setEndPanel(true));
+    await act(async () => frame.setEndPanel(false));
+  };
+  await log();
+  expect(asked()).toBe(first);
+  expect(whole()).toEqual(wholeOf("Pia 1"));
+  // Growing old on the page it is left; back from the log after, it is taken again.
+  vi.setSystemTime(Date.now() + 31_000);
+  const now = (device: Device) =>
+    act(async () => run.set(devicesService.state, { ...state, devices: [device] }));
+  await now({ ...pia, detail: "Android 17" });
+  expect(asked()).toBe(first);
+  await log();
+  expect(asked()).toBe(first + 1);
+  await now({ ...android, id: "Pia", kind: "phone", name: "Pia", state: "offline" });
+  await now(pia);
+  expect(asked()).toBe(first + 2);
+});
+
 test("a device that goes off shows nothing, and is pictured anew as it turns on", async () => {
   const gia = phoneNamed("Gia");
   const { run, state } = await draw([gia], viewOf);
