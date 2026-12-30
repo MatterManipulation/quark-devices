@@ -399,11 +399,15 @@ export const devicesService = defineService("devices", {
     output: Schema.Struct({ path: Schema.String }),
     errors: [...shotErrors, IoFailed],
   },
-  /** Its screen for a list's small picture, as a PNG in base64: an answer and
-   * no file, at most one taken in 30 seconds however many windows ask. */
+  /** Its screen for a phone's list and page, in base64: an answer and no file,
+   * at most one taken in 30 seconds however many windows ask, but for a `fresh`
+   * one, which the person asked for. */
   glance: {
-    input: { id },
-    output: Schema.Struct({ png: Schema.String }),
+    input: { id, fresh: Schema.optionalKey(Schema.Literal(true)) },
+    output: Schema.Struct({
+      image: Schema.String,
+      mimeType: Schema.Literals(["image/png", "image/jpeg"]),
+    }),
     errors: [...shotErrors, IoFailed],
   },
   saveScreenshot: { input: { from: path, to: path }, errors: [InvalidInput, IoFailed] },

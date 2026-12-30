@@ -5,14 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import { Quark } from "@matter/sdk/backend";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { ADB_PROTOCOL } from "../src/android/link.js";
 import { Hub } from "../src/hub.js";
 import { Roster } from "../src/roster.js";
-import { devicesService as Devices } from "../src/service.js";
+import { type Device, devicesService as Devices } from "../src/service.js";
 import { Shots } from "../src/shots.js";
 import { frame, LINUX, named, startDevices } from "./harness.js";
 import { ended, type Running, running } from "./programs.js";
@@ -75,6 +78,9 @@ const filesIn = (folder: string) =>
     .sort()
     .map((name) => `${name} ${statSync(join(folder, name)).mtimeMs}`);
 
+/** What a glance shows. */
+const said = ({ image }: { image: string }) => Buffer.from(image, "base64").toString();
+
 /** Devices with one ready phone, whose screen is `look 1`, `look 2`, …: each
  * screencap waits for the test to print it. */
 const onePhone = Effect.gen(function* () {
@@ -126,9 +132,8 @@ const onePhone = Effect.gen(function* () {
       started,
       (all) => all.filter(({ args }) => args.includes("screencap")).length,
     ),
-    glance: Effect.map(quark.call(Devices.glance, { id: PHONE }), ({ png }) =>
-      Buffer.from(png, "base64").toString(),
-    ),
+    glance: Effect.map(quark.call(Devices.glance, { id: PHONE }), said),
+    fresh: Effect.map(quark.call(Devices.glance, { id: PHONE, fresh: true }), said),
   };
 });
 
@@ -172,6 +177,23 @@ it.effect("two phones looking share one glance for 30 seconds, and one leaving l
     const later = yield* Effect.forkScoped(glance);
     yield* shows("look 2");
     expect(yield* Fiber.join(later)).toBe("look 2");
+    expect(yield* captured).toBe(2);
+  }),
+);
+
+it.effect("a new picture asked for is taken at once, and stands in place of the last", () =>
+  Effect.gen(function* () {
+    const { shows, glance, fresh, captured } = yield* onePhone;
+    const first = yield* Effect.forkScoped(glance);
+    yield* shows("look 1");
+    expect(yield* Fiber.join(first)).toBe("look 1");
+    yield* TestClock.adjust("20 seconds");
+    const anew = yield* Effect.forkScoped(fresh);
+    yield* shows("look 2");
+    expect(yield* Fiber.join(anew)).toBe("look 2");
+    // The first one's time ends; the new one stands on.
+    yield* TestClock.adjust("20 seconds");
+    expect(yield* glance).toBe("look 2");
     expect(yield* captured).toBe(2);
   }),
 );
@@ -237,17 +259,20 @@ it.effect(
     }),
 );
 
-it.effect("an agent's look at a simulator is a JPEG the simulator took, and no file stays", () =>
+it.effect("an agent's look at a simulator, and a glance, is its own JPEG; no file stays", () =>
   Effect.gen(function* () {
     const dataDir = mkdtempSync(join(tmpdir(), "devices-shots-"));
     yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(dataDir, { recursive: true })));
     const written: string[] = [];
+    const simulator = { id: "SIM", name: "iPhone", state: "ready" } as Device;
     // The simulator's own tool writes where it's told; the device view is never asked.
-    const shots = yield* Effect.service(Shots).pipe(
-      Effect.provide(Shots.layer),
+    // Its own for the whole test: a glance is taken in its scope.
+    const built = yield* Layer.build(Shots.layer).pipe(
       Effect.provideService(Quark, { dataDir } as typeof Quark.Service),
       Effect.provideService(Hub, {} as typeof Hub.Service),
       Effect.provideService(Roster, {
+        find: () => Effect.succeed(simulator),
+        changes: Stream.concat(Stream.make([simulator]), Stream.never),
         screenOf: () => Effect.succeed({ platform: "ios", udid: "SIM" }),
         onDevice: (command) =>
           Effect.sync(() => {
@@ -258,9 +283,12 @@ it.effect("an agent's look at a simulator is a JPEG the simulator took, and no f
           }),
       } as Partial<typeof Roster.Service> as typeof Roster.Service),
     );
+    const shots = Context.get(built, Shots);
     const shot = yield* shots.forAgent("SIM");
     expect([shot.mimeType, Buffer.from(shot.image).toString()]).toEqual(["image/jpeg", "a jpeg"]);
-    expect(written.map((path) => existsSync(path))).toEqual([false]);
+    const glance = yield* shots.glance("SIM");
+    expect([glance.mimeType, said(glance)]).toEqual(["image/jpeg", "a jpeg"]);
+    expect(written.map((path) => existsSync(path))).toEqual([false, false]);
     expect(readdirSync(dataDir)).toEqual([]);
   }),
 );

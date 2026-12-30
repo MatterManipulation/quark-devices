@@ -1,6 +1,6 @@
 // Pictures of a device's screen: the person's, kept in Devices' data for them to
-// copy or save; an agent's, which is shown to it and not kept; and a list's
-// glance, which is shown small and never a file.
+// copy or save; an agent's, which is shown to it and not kept; and a phone's
+// glance, which is never a file.
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,9 +36,11 @@ const GLANCE_TAKES = "30 seconds";
 /** An Android screenshot past this isn't one: something else is talking. */
 const SCREENSHOT_MAX = 64_000_000;
 
-/** A device's screen as a PNG in base64. */
+type MimeType = "image/png" | "image/jpeg";
+/** A device's screen in base64. */
 interface Glance {
-  readonly png: string;
+  readonly image: string;
+  readonly mimeType: MimeType;
 }
 type ShotFailure = Failing<typeof shotErrors> | IoFailed | MatterFailure;
 
@@ -49,14 +51,14 @@ export class Shots extends Context.Service<
      * answers where it is. */
     readonly take: (id: string) => Effect.Effect<{ path: string }, ShotFailure>;
     /** Device `id`'s screen, written nowhere: one stands for `GLANCE_STANDS` in
-     * memory, or until the device is no longer ready. */
-    readonly glance: (id: string) => Effect.Effect<Glance, ShotFailure>;
+     * memory, or until the device is no longer ready or a `fresh` one is asked for. */
+    readonly glance: (id: string, fresh?: boolean) => Effect.Effect<Glance, ShotFailure>;
     /** Copies a file in Devices' screenshots folder to where the person chose. */
     readonly save: (from: string, to: string) => Effect.Effect<void, InvalidInput | IoFailed>;
     /** Device `id`'s screen for an agent, small enough to be shown to it. */
     readonly forAgent: (
       id: string,
-    ) => Effect.Effect<{ image: Uint8Array; mimeType: "image/png" | "image/jpeg" }, ShotFailure>;
+    ) => Effect.Effect<{ image: Uint8Array; mimeType: MimeType }, ShotFailure>;
   }
 >()("@matter/devices/Shots") {
   static readonly layer = Layer.effect(Shots, make());
@@ -98,6 +100,27 @@ function make() {
         : yield* screencap(screen.serial);
     });
 
+    const forAgent = Effect.fn(function* (id: string) {
+      const screen = yield* roster.screenOf(id);
+      if (screen.platform === "android")
+        return { image: yield* screencap(screen.serial), mimeType: "image/png" as const };
+      // A simulator's as a JPEG: a busy wallpaper makes a PNG too big to show an agent.
+      return yield* Effect.acquireUseRelease(
+        io(() => mkdtemp(join(tmpdir(), "matter-devices-"))),
+        (scratch) =>
+          Effect.gen(function* () {
+            const path = join(scratch, "screen.jpeg");
+            yield* roster.onDevice(
+              jpegShotCommand(screen.udid, path),
+              "The iOS simulator didn't take a screenshot",
+            );
+            return { image: yield* io(() => readFile(path)), mimeType: "image/jpeg" as const };
+          }),
+        (scratch) =>
+          Effect.ignore(Effect.tryPromise(() => rm(scratch, { recursive: true, force: true }))),
+      );
+    });
+
     /** The glances that stand, each from when its taking began. */
     const glances = new Map<string, Deferred.Deferred<Glance, ShotFailure>>();
     /** Takes a glance of device `id` for all who ask, then keeps it, some
@@ -106,7 +129,7 @@ function make() {
       id: string,
       glance: Deferred.Deferred<Glance, ShotFailure>,
     ) {
-      const taken = yield* whileReady(roster, id, screenPng(id)).pipe(
+      const taken = yield* whileReady(roster, id, forAgent(id)).pipe(
         Effect.timeoutOrElse({
           duration: GLANCE_TAKES,
           orElse: () =>
@@ -117,10 +140,15 @@ function make() {
               }),
             ),
         }),
-        Effect.map((png) => ({ png: Buffer.from(png).toString("base64") })),
+        Effect.map(({ image, mimeType }) => ({
+          image: Buffer.from(image).toString("base64"),
+          mimeType,
+        })),
         Effect.exit,
       );
-      if (Exit.isFailure(taken)) glances.delete(id);
+      // A fresh one may stand in its place by now.
+      const drop = () => glances.get(id) === glance && glances.delete(id);
+      if (Exit.isFailure(taken)) drop();
       yield* Deferred.done(glance, taken);
       if (Exit.isFailure(taken)) return;
       yield* roster.changes.pipe(
@@ -128,13 +156,13 @@ function make() {
         Stream.runHead,
         Effect.timeoutOption(GLANCE_STANDS),
       );
-      glances.delete(id);
+      drop();
     });
 
     return Shots.of({
-      glance: Effect.fn(function* (id) {
+      glance: Effect.fn(function* (id, fresh) {
         const standing = glances.get(id);
-        if (standing) return yield* Deferred.await(standing);
+        if (standing && !fresh) return yield* Deferred.await(standing);
         const glance = Deferred.makeUnsafe<Glance, ShotFailure>();
         glances.set(id, glance);
         yield* Effect.forkIn(takeGlance(id, glance), owner);
@@ -165,26 +193,7 @@ function make() {
           });
         yield* io(() => copyFile(from, to));
       }),
-      forAgent: Effect.fn(function* (id) {
-        const screen = yield* roster.screenOf(id);
-        if (screen.platform === "android")
-          return { image: yield* screencap(screen.serial), mimeType: "image/png" as const };
-        // A simulator's as a JPEG: a busy wallpaper makes a PNG too big to show an agent.
-        return yield* Effect.acquireUseRelease(
-          io(() => mkdtemp(join(tmpdir(), "matter-devices-"))),
-          (scratch) =>
-            Effect.gen(function* () {
-              const path = join(scratch, "screen.jpeg");
-              yield* roster.onDevice(
-                jpegShotCommand(screen.udid, path),
-                "The iOS simulator didn't take a screenshot",
-              );
-              return { image: yield* io(() => readFile(path)), mimeType: "image/jpeg" as const };
-            }),
-          (scratch) =>
-            Effect.ignore(Effect.tryPromise(() => rm(scratch, { recursive: true, force: true }))),
-        );
-      }),
+      forAgent,
     });
   });
 }

@@ -15,15 +15,21 @@ import { drawSmall } from "../ui/small.js";
 import type { Sections } from "../ui/stage.js";
 import { views } from "../ui/views.js";
 
-// jsdom draws no picture: one is small by its file's name, or by its data's words.
-vi.mock("../ui/small.js", () => ({
-  drawSmall: vi.fn(async (url: string) => {
-    const [, data] = url.split("data:image/png;base64,");
-    return { shape: 0.5, url: `small:${data === undefined ? url : atob(data)}` };
-  }),
+// jsdom draws no picture: one is small by its data's words.
+vi.mock("../ui/small.js", async (real) => ({
+  ...(await real<typeof import("../ui/small.js")>()),
+  drawSmall: vi.fn(async (url: string) => ({
+    shape: 0.5,
+    url: `small:${atob(url.split("base64,")[1] ?? "")}`,
+  })),
 }));
-/** What a computer answers for a list's glance of a screen that shows `said`. */
-const glanced = (said: string) => ({ png: btoa(said) });
+type Glance = { image: string; mimeType: "image/png" | "image/jpeg" };
+/** What a computer answers for a glance of a screen that shows `said`. */
+const glanced = (said: string): Glance => ({ image: btoa(said), mimeType: "image/png" });
+/** The whole picture a device's page shows, by what its screen said. */
+const whole = () =>
+  document.querySelector(".devices-phone-picture")?.getAttribute("src")?.split("base64,") ?? [];
+const wholeOf = (said: string) => ["data:image/png;", btoa(said)];
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,8 +92,7 @@ async function draw(
   node: (state: DevicesState) => ReactNode,
   drivers: DevicesState["drivers"] = {},
   params: { device?: string } = {},
-  shot: () => { path: string } | Promise<{ path: string }> = () => ({ path: "/shots/1.png" }),
-  glance: (id: string) => { png: string } | Promise<{ png: string }> = (id) => glanced(`${id} 1`),
+  glance: (id: string) => Glance | Promise<Glance> = (id) => glanced(`${id} 1`),
 ) {
   const state: DevicesState = {
     hub: { kind: "off" },
@@ -98,7 +103,6 @@ async function draw(
   };
   const run = testWindowPort();
   run.set(devicesService.state, state);
-  run.on(devicesService.takeScreenshot, shot);
   run.on(devicesService.glance, ({ id }) => glance(id));
   run.on(devicesService.appearance, () => ({ appearance: "light" as const }));
   run.on(devicesService.takeOver, () => undefined);
@@ -227,24 +231,23 @@ test("the list shows what a device's page last took, and the page the list's unt
   await draw([eve], page(eve));
   await act(async () => root?.unmount());
   const { run } = await draw([eve], listOf);
-  expect(shows("Eve")).toBe("small:file:/shots/1.png");
+  expect(shows("Eve")).toBe("small:Eve 1");
   expect(run.callsOf(devicesService.glance)).toEqual([]);
   await act(async () => root?.unmount());
   const fay = phoneNamed("Fay");
   await draw([fay], listOf);
   await act(async () => root?.unmount());
-  let come = (_: { path: string }) => {};
+  let come = (_: Glance) => {};
   const own = await draw([fay], page(fay), {}, {}, () => new Promise((done) => (come = done)));
-  const shown = () => document.querySelector("img")?.getAttribute("src");
-  expect(shown()).toBe("small:Fay 1");
-  expect(own.run.callsOf(devicesService.takeScreenshot)).toEqual([{ id: "Fay" }]);
-  await act(async () => come({ path: "/shots/2.png" }));
-  expect(shown()).toBe("file:/shots/2.png");
+  expect(document.querySelector("img")?.getAttribute("src")).toBe("small:Fay 1");
+  expect(own.run.callsOf(devicesService.glance)).toEqual([{ id: "Fay" }]);
+  await act(async () => come(glanced("Fay 2")));
+  expect(whole()).toEqual(wholeOf("Fay 2"));
 });
 
-test("a glance that comes after the page's own picture leaves it", async () => {
+test("a list's glance that comes after the page's own picture leaves it", async () => {
   const kit = phoneNamed("Kit");
-  let come = (_: { png: string }) => {};
+  const come: ((glance: Glance) => void)[] = [];
   const { run } = await draw(
     [kit],
     (state) => (
@@ -255,14 +258,13 @@ test("a glance that comes after the page's own picture leaves it", async () => {
     ),
     {},
     {},
-    () => ({ path: "/shots/3.png" }),
-    () => new Promise((done) => (come = done)),
+    () => new Promise((done) => come.push(done)),
   );
-  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Kit" }]);
-  await act(async () => come(glanced("late")));
-  expect(document.querySelector(".devices-phone-picture")?.getAttribute("src")).toBe(
-    "file:/shots/3.png",
-  );
+  expect(run.callsOf(devicesService.glance)).toHaveLength(2);
+  // The page asks at once; the list in its computer's turn.
+  await act(async () => come[0]?.(glanced("own")));
+  await act(async () => come[1]?.(glanced("late")));
+  expect([shows("Kit"), whole()]).toEqual(["small:own", wholeOf("own")]);
 });
 
 const viewOf = () => {
@@ -404,20 +406,42 @@ test("with nothing listed a phone's list says what to do, and the bar still conn
   expect(frame.actions().dock?.label).toBe("Connect a phone");
 });
 
-test("a device's page on a phone takes a picture as it opens, and another from the bar", async () => {
+test("a device's page on a phone glances at it as it opens, and anew from the bar, and saves no screenshot", async () => {
   const { run, frame } = await draw([pixel], page(pixel));
   expect(document.body.textContent).toContain("The live screen shows in Matter on studio.");
-  expect(document.querySelector("img")?.getAttribute("src")).toBe("file:/shots/1.png");
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([{ id: pixel.id }]);
-  run.on(devicesService.takeScreenshot, () => ({ path: "/shots/2.png" }));
+  expect(whole()).toEqual(wholeOf(`${pixel.id} 1`));
+  run.on(devicesService.glance, () => glanced("anew"));
   await act(async () => frame.actions().dock?.onSelect?.());
-  expect(document.querySelector("img")?.getAttribute("src")).toBe("file:/shots/2.png");
+  expect(whole()).toEqual(wholeOf("anew"));
+  expect(run.callsOf(devicesService.glance)).toEqual([
+    { id: pixel.id },
+    { id: pixel.id, fresh: true },
+  ]);
+  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([]);
   expect(
     frame
       .actions()
       .more.flat()
       .map(({ label }) => label),
   ).toEqual(["Open a link", "Switch to dark", "Open dev menu"]);
+});
+
+test("an emulator's page on a phone pictures it once it has booted, and not before", async () => {
+  const lea = (booting: boolean): Device => ({
+    ...phoneNamed("Lea"),
+    kind: "emulator",
+    state: "ready",
+    screen: { platform: "android", serial: "Lea", ...(booting ? { booting } : {}) },
+  });
+  // The list beside it is out of sight.
+  vi.stubGlobal("IntersectionObserver", Observer);
+  const { run, frame, state } = await draw([lea(true)], viewOf);
+  await act(async () => tile("Lea").click());
+  expect(run.callsOf(devicesService.glance)).toEqual([]);
+  expect(frame.actions().dock).toMatchObject({ label: "Take a new picture", disabled: true });
+  await act(async () => run.set(devicesService.state, { ...state, devices: [lea(false)] }));
+  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Lea" }]);
+  expect(whole()).toEqual(wholeOf("Lea 1"));
 });
 
 test("a device an agent uses is taken over from a phone, and given back", async () => {
@@ -435,7 +459,7 @@ test("a device that is off is started from the bar, and one that waits says for 
   const off = await draw([emulator], page(emulator, start));
   await act(async () => off.frame.actions().dock?.onSelect?.());
   expect(start).toHaveBeenCalledWith(emulator.id);
-  expect(off.run.callsOf(devicesService.takeScreenshot)).toEqual([]);
+  expect(off.run.callsOf(devicesService.glance)).toEqual([]);
   await act(async () => root?.unmount());
   const waits = await draw([locked], page(locked));
   expect(document.body.textContent).toContain("Unlock your phone and tap Allow");

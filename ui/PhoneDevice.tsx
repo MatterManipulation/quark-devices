@@ -13,43 +13,47 @@ import {
   WindowDock,
   type WindowLead,
 } from "@matter/ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Device, DevicesState } from "../src/service.js";
 import { devicesService } from "../src/service.js";
 import type { Starting } from "./DeviceStage.js";
 import { Guide, HelpView } from "./Guide.js";
 import { useElsewhere } from "./here.js";
 import { AgentMark } from "./icons.js";
-import { dropPicture, keepWhole, usePicture, usePictureKey } from "./pictures.js";
-import { drawSmall } from "./small.js";
+import { keepSmall, usePicture, usePictureKey } from "./pictures.js";
+import { dataUrl, drawSmall } from "./small.js";
 import { type Sections, WAITING } from "./stage.js";
 import { type Tool, useFarTools } from "./tools.js";
 import "./phone.css";
 
-/** The device's last picture, the list's small one too, which shows until a new
- * one comes. */
-function useTaken(id: string, ready: boolean, fileUrl: QuarkClient["fileUrl"]) {
-  const { run, busy, problem } = useCall(devicesService.takeScreenshot);
+/** The device's picture as this page last took it, and until then the list's
+ * small one. A first may be the list's own, still fresh; the bar's is taken anew. */
+function useTaken(id: string, on: boolean) {
+  const { run, busy, problem } = useCall(devicesService.glance);
   const key = usePictureKey(id);
-  const last = usePicture(key);
-  const take = () =>
-    void run({ id }).then((shot) => {
-      if (!shot.ok) return;
-      const { path } = shot.value;
-      keepWhole(key, path, drawSmall(fileUrl(path)));
+  const small = usePicture(key)?.small.url;
+  const [whole, setWhole] = useState<string>();
+  const take = (fresh?: true) =>
+    void run({ id, ...(fresh ? { fresh } : {}) }).then((glance) => {
+      if (!glance.ok) return;
+      const url = dataUrl(glance.value);
+      setWhole(url);
+      drawSmall(url).then(
+        (drawn) => keepSmall(key, drawn),
+        () => setWhole(undefined),
+      );
     });
   // One as the person opens it, and as it comes on.
   const inSight = useWindowInSight();
   const taken = useRef(false);
   useEffect(() => {
-    if (!ready) taken.current = false;
+    if (!on) taken.current = false;
     else if (inSight && !taken.current) {
       taken.current = true;
       take();
     }
   });
-  const url = last?.path ? fileUrl(last.path) : last?.small?.url;
-  return { url, take, gone: () => dropPicture(key), busy, problem };
+  return { url: whole ?? small, anew: () => take(true), busy, problem };
 }
 
 export function PhoneDevice({
@@ -68,19 +72,18 @@ export function PhoneDevice({
   const { id } = device;
   const ready = device.state === "ready";
   const where = useElsewhere();
-  const picture = useTaken(id, ready, (path) => client.fileUrl(path));
+  const booted = ready && (device.screen.platform === "ios" || !device.screen.booting);
+  const picture = useTaken(id, booted);
   const stopping = useCall(devicesService.power);
-  const tools = useFarTools(
-    id,
-    ready && (device.screen.platform === "ios" || !device.screen.booting),
-  );
+  const tools = useFarTools(id, booted);
   const mine = starting.startedId === id;
   const lead: WindowLead | undefined = ready
     ? {
         label: "Take a new picture",
         quiet: true,
         busy: picture.busy,
-        onSelect: picture.take,
+        disabled: !booted,
+        onSelect: picture.anew,
       }
     : device.state === "off" && device.startable
       ? {
@@ -141,7 +144,6 @@ export function PhoneDevice({
               className="devices-phone-picture"
               src={picture.url}
               alt={`${device.name}'s screen`}
-              onError={picture.gone}
             />
           )}
         </>

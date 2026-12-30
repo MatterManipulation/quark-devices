@@ -8,10 +8,8 @@ import type { Small } from "./small.js";
 export interface Picture {
   /** When it was taken; 0 once its device went off, whose screen it no longer is. */
   readonly at: number;
-  /** It in the list's size; the one before it until its own is drawn. */
-  readonly small?: Small | undefined;
-  /** The whole one's file, on its computer: only a device's page takes one. */
-  readonly path?: string;
+  /** It in the list's size. */
+  readonly small: Small;
 }
 
 /** The list takes no other while the last is this young: back from a device's
@@ -42,26 +40,10 @@ export const usePicture = (key: string): Picture | undefined =>
 
 export const isFresh = (key: string) => Date.now() - (pictures.get(key)?.at ?? 0) < FRESH_MS;
 
-/** Keeps the list's own. */
+/** Keeps what the list or a device's page took. */
 export function keepSmall(key: string, small: Small) {
   reportShape(key, small.shape);
   put(key, { at: Date.now(), small });
-}
-
-/** Keeps the page's, and what `drawing` makes of it for the list, unless
- * another was kept meanwhile. */
-export function keepWhole(key: string, path: string, drawing: Promise<Small>) {
-  put(key, { at: Date.now(), path, small: pictures.get(key)?.small });
-  void drawing.then(
-    (small) => {
-      const picture = pictures.get(key);
-      if (picture?.path !== path) return;
-      reportShape(key, small.shape);
-      put(key, { ...picture, small });
-    },
-    // The page's own image finds its file gone, and drops it.
-    () => undefined,
-  );
 }
 
 /** Its device went off: the next to be taken is its first again. */
@@ -70,7 +52,7 @@ export function setAside(key: string) {
   if (picture?.at) put(key, { ...picture, at: 0 });
 }
 
-/** It couldn't be taken again, or its file is gone. */
+/** It couldn't be taken again. */
 export const dropPicture = (key: string) => put(key, undefined);
 
 /** A device that leaves this computer's list takes its picture with it. */

@@ -15,7 +15,7 @@ import {
   usePictureKey,
 } from "./pictures.js";
 import { frameShape } from "./shape.js";
-import { drawSmall } from "./small.js";
+import { dataUrl, drawSmall } from "./small.js";
 import { WAITING } from "./stage.js";
 import { useVisible } from "./use-visible.js";
 import "./tile.css";
@@ -55,9 +55,9 @@ function useScreen(id: string, on: boolean, visible: boolean) {
       if (left || isFresh(key)) return;
       const glance = await run({ id });
       const small = glance.ok
-        ? await drawSmall(`data:image/png;base64,${glance.value.png}`).catch(() => undefined)
+        ? await drawSmall(dataUrl(glance.value)).catch(() => undefined)
         : undefined;
-      // Its page took one meanwhile, whole.
+      // Its page took one meanwhile.
       if (isFresh(key)) return;
       if (small) keepSmall(key, small);
       else if (glance.ok || "problem" in glance) dropPicture(key);
@@ -66,7 +66,7 @@ function useScreen(id: string, on: boolean, visible: boolean) {
       left = true;
     };
   }, [wanted, from, key, id, run]);
-  return { key, url: on ? picture?.small?.url : undefined };
+  return { key, url: on ? picture?.small.url : undefined };
 }
 
 export function DeviceTile({
