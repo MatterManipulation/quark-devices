@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- On a phone Devices shows each device by its own screen, two across, with its name and state under it: a picture taken as it comes into sight and as the device turns on. One that is off or asleep is an empty shape, one starting says so in it, and one that needs you has a warning. Each has a page: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar. A device that goes while its page shows returns you to the list.
+- On a phone Devices shows each device by its own screen, two across, with its name and state under it: a small picture taken as it comes into sight and as the device turns on, your other computers' devices too. It is never a file, and your own screenshots stay as they are; a device is asked at most once in 30 seconds, however many phones look. One that is off or asleep is an empty shape, one starting says so in it, and one that needs you has a warning. Each has a page: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar. A device that goes while its page shows returns you to the list.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

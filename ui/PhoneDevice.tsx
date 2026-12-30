@@ -20,19 +20,23 @@ import type { Starting } from "./DeviceStage.js";
 import { Guide, HelpView } from "./Guide.js";
 import { useElsewhere } from "./here.js";
 import { AgentMark } from "./icons.js";
-import { dropPicture, keepPicture, usePicture, usePictureKey } from "./pictures.js";
+import { dropPicture, keepWhole, usePicture, usePictureKey } from "./pictures.js";
+import { drawSmall } from "./small.js";
 import { type Sections, WAITING } from "./stage.js";
 import { type Tool, useFarTools } from "./tools.js";
 import "./phone.css";
 
-/** The device's last picture, which shows until a new one comes. */
-function useTaken(id: string, ready: boolean) {
+/** The device's last picture, the list's small one too, which shows until a new
+ * one comes. */
+function useTaken(id: string, ready: boolean, fileUrl: QuarkClient["fileUrl"]) {
   const { run, busy, problem } = useCall(devicesService.takeScreenshot);
   const key = usePictureKey(id);
-  const path = usePicture(key)?.path;
+  const last = usePicture(key);
   const take = () =>
     void run({ id }).then((shot) => {
-      if (shot.ok) keepPicture(key, shot.value.path);
+      if (!shot.ok) return;
+      const { path } = shot.value;
+      keepWhole(key, path, drawSmall(fileUrl(path)));
     });
   // One as the person opens it, and as it comes on.
   const inSight = useWindowInSight();
@@ -44,7 +48,8 @@ function useTaken(id: string, ready: boolean) {
       take();
     }
   });
-  return { path, take, gone: () => dropPicture(key), busy, problem };
+  const url = last?.path ? fileUrl(last.path) : last?.small?.url;
+  return { url, take, gone: () => dropPicture(key), busy, problem };
 }
 
 export function PhoneDevice({
@@ -63,7 +68,7 @@ export function PhoneDevice({
   const { id } = device;
   const ready = device.state === "ready";
   const where = useElsewhere();
-  const picture = useTaken(id, ready);
+  const picture = useTaken(id, ready, (path) => client.fileUrl(path));
   const stopping = useCall(devicesService.power);
   const tools = useFarTools(
     id,
@@ -131,10 +136,10 @@ export function PhoneDevice({
           <p className="devices-phone-said">The live screen shows in Matter on {where}.</p>
           {tools.link.side}
           {tools.devMenu.side}
-          {picture.path && (
+          {picture.url && (
             <img
               className="devices-phone-picture"
-              src={client.fileUrl(picture.path)}
+              src={picture.url}
               alt={`${device.name}'s screen`}
               onError={picture.gone}
             />

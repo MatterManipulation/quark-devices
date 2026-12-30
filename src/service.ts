@@ -399,6 +399,13 @@ export const devicesService = defineService("devices", {
     output: Schema.Struct({ path: Schema.String }),
     errors: [...shotErrors, IoFailed],
   },
+  /** Its screen for a list's small picture, as a PNG in base64: an answer and
+   * no file, at most one taken in 30 seconds however many windows ask. */
+  glance: {
+    input: { id },
+    output: Schema.Struct({ png: Schema.String }),
+    errors: [...shotErrors, IoFailed],
+  },
   saveScreenshot: { input: { from: path, to: path }, errors: [InvalidInput, IoFailed] },
   /** A device's log, of an app or of the whole device, followed while a window reads it. */
   logFollow: {

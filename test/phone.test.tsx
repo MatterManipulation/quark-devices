@@ -15,10 +15,15 @@ import { drawSmall } from "../ui/small.js";
 import type { Sections } from "../ui/stage.js";
 import { views } from "../ui/views.js";
 
-// jsdom draws no picture: one is small by its file's name.
+// jsdom draws no picture: one is small by its file's name, or by its data's words.
 vi.mock("../ui/small.js", () => ({
-  drawSmall: vi.fn(async (url: string) => ({ shape: 0.5, url: `small:${url}` })),
+  drawSmall: vi.fn(async (url: string) => {
+    const [, data] = url.split("data:image/png;base64,");
+    return { shape: 0.5, url: `small:${data === undefined ? url : atob(data)}` };
+  }),
 }));
+/** What a computer answers for a list's glance of a screen that shows `said`. */
+const glanced = (said: string) => ({ png: btoa(said) });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,6 +87,7 @@ async function draw(
   drivers: DevicesState["drivers"] = {},
   params: { device?: string } = {},
   shot: () => { path: string } | Promise<{ path: string }> = () => ({ path: "/shots/1.png" }),
+  glance: (id: string) => { png: string } | Promise<{ png: string }> = (id) => glanced(`${id} 1`),
 ) {
   const state: DevicesState = {
     hub: { kind: "off" },
@@ -93,6 +99,7 @@ async function draw(
   const run = testWindowPort();
   run.set(devicesService.state, state);
   run.on(devicesService.takeScreenshot, shot);
+  run.on(devicesService.glance, ({ id }) => glance(id));
   run.on(devicesService.appearance, () => ({ appearance: "light" as const }));
   run.on(devicesService.takeOver, () => undefined);
   run.on(devicesService.resume, () => undefined);
@@ -152,7 +159,7 @@ const listOf = (state: DevicesState) => (
     sections={sections}
     selected={undefined}
     choose={() => {}}
-    phone={{ none: undefined, fileUrl: (path) => `file:${path}` }}
+    phone={{ none: undefined }}
   />
 );
 const tile = (name: string) => {
@@ -176,27 +183,28 @@ const phoneNamed = (name: string): Device => ({
   screen: { platform: "android", serial: name },
 });
 
-test("the list takes a picture of a device as it comes into sight, one device at a time", async () => {
+test("the list glances at a device as it comes into sight, one device at a time, and takes no screenshot", async () => {
   vi.stubGlobal("IntersectionObserver", Observer);
   const [one, two, unseen] = [phoneNamed("Ada"), phoneNamed("Bea"), phoneNamed("Cleo")];
   const { run } = await draw([one, two, unseen], listOf);
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([]);
+  expect(run.callsOf(devicesService.glance)).toEqual([]);
   const answers: (() => void)[] = [];
   run.on(
-    devicesService.takeScreenshot,
-    ({ id }) => new Promise((done) => answers.push(() => done({ path: `/shots/${id}.png` }))),
+    devicesService.glance,
+    ({ id }) => new Promise((done) => answers.push(() => done(glanced(id)))),
   );
   await see("Ada");
   await see("Bea");
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([{ id: "Ada" }]);
+  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Ada" }]);
   await act(async () => answers[0]?.());
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([{ id: "Ada" }, { id: "Bea" }]);
+  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Ada" }, { id: "Bea" }]);
   await act(async () => answers[1]?.());
   expect([shows("Ada"), shows("Bea"), shows("Cleo")]).toEqual([
-    "small:file:/shots/Ada.png",
-    "small:file:/shots/Bea.png",
+    "small:Ada",
+    "small:Bea",
     undefined,
   ]);
+  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([]);
 });
 
 test("a picture stands for half a minute, and is taken again once it comes into sight after", async () => {
@@ -206,45 +214,158 @@ test("a picture stands for half a minute, and is taken again once it comes into 
   await see("Dora");
   await see("Dora", false);
   await see("Dora");
-  expect(run.callsOf(devicesService.takeScreenshot)).toHaveLength(1);
+  expect(run.callsOf(devicesService.glance)).toHaveLength(1);
   await see("Dora", false);
   vi.setSystemTime(Date.now() + 31_000);
-  expect(run.callsOf(devicesService.takeScreenshot)).toHaveLength(1);
+  expect(run.callsOf(devicesService.glance)).toHaveLength(1);
   await see("Dora");
-  expect(run.callsOf(devicesService.takeScreenshot)).toHaveLength(2);
+  expect(run.callsOf(devicesService.glance)).toHaveLength(2);
 });
 
-test("the list shows what a device's page last took, and the page what the list did", async () => {
+test("the list shows what a device's page last took, and the page the list's until its own comes", async () => {
   const eve = phoneNamed("Eve");
   await draw([eve], page(eve));
   await act(async () => root?.unmount());
   const { run } = await draw([eve], listOf);
   expect(shows("Eve")).toBe("small:file:/shots/1.png");
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([]);
+  expect(run.callsOf(devicesService.glance)).toEqual([]);
   await act(async () => root?.unmount());
   const fay = phoneNamed("Fay");
   await draw([fay], listOf);
   await act(async () => root?.unmount());
-  // Its own is on its way.
-  await draw([fay], page(fay), {}, {}, () => new Promise(() => {}));
-  expect(document.querySelector("img")?.getAttribute("src")).toBe("file:/shots/1.png");
+  let come = (_: { path: string }) => {};
+  const own = await draw([fay], page(fay), {}, {}, () => new Promise((done) => (come = done)));
+  const shown = () => document.querySelector("img")?.getAttribute("src");
+  expect(shown()).toBe("small:Fay 1");
+  expect(own.run.callsOf(devicesService.takeScreenshot)).toEqual([{ id: "Fay" }]);
+  await act(async () => come({ path: "/shots/2.png" }));
+  expect(shown()).toBe("file:/shots/2.png");
 });
+
+test("a glance that comes after the page's own picture leaves it", async () => {
+  const kit = phoneNamed("Kit");
+  let come = (_: { png: string }) => {};
+  const { run } = await draw(
+    [kit],
+    (state) => (
+      <>
+        {listOf(state)}
+        {page(kit)(state)}
+      </>
+    ),
+    {},
+    {},
+    () => ({ path: "/shots/3.png" }),
+    () => new Promise((done) => (come = done)),
+  );
+  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Kit" }]);
+  await act(async () => come(glanced("late")));
+  expect(document.querySelector(".devices-phone-picture")?.getAttribute("src")).toBe(
+    "file:/shots/3.png",
+  );
+});
+
+const viewOf = () => {
+  const View = ui.View;
+  if (!View) throw new Error("No Devices view");
+  return <View client={testClient({ fileUrl: (path: string) => `file:${path}` })} />;
+};
 
 test("a device that goes off shows nothing, and is pictured anew as it turns on", async () => {
   const gia = phoneNamed("Gia");
-  const View = ui.View;
-  if (!View) throw new Error("No Devices view");
-  const { run, state } = await draw([gia], () => (
-    <View client={testClient({ fileUrl: (path: string) => `file:${path}` })} />
-  ));
-  expect(shows("Gia")).toBe("small:file:/shots/1.png");
+  const { run, state } = await draw([gia], viewOf);
+  expect(shows("Gia")).toBe("small:Gia 1");
   const now = (device: Device) =>
     act(async () => run.set(devicesService.state, { ...state, devices: [device] }));
   await now({ ...android, id: "Gia", kind: "phone", name: "Gia", state: "offline" });
   expect(shows("Gia")).toBeUndefined();
-  run.on(devicesService.takeScreenshot, () => ({ path: "/shots/2.png" }));
+  run.on(devicesService.glance, () => glanced("Gia 2"));
   await now(gia);
-  expect(shows("Gia")).toBe("small:file:/shots/2.png");
+  expect(shows("Gia")).toBe("small:Gia 2");
+});
+
+test("a device that leaves the list takes its picture with it; one that stays keeps its own", async () => {
+  const [max, ned] = [phoneNamed("Max"), phoneNamed("Ned")];
+  const { run, state } = await draw([max, ned], viewOf);
+  expect([shows("Max"), shows("Ned")]).toEqual(["small:Max 1", "small:Ned 1"]);
+  run.on(devicesService.glance, () => new Promise(() => {}));
+  const now = (devices: readonly Device[]) =>
+    act(async () => run.set(devicesService.state, { ...state, devices }));
+  await now([ned]);
+  await now([max, ned]);
+  expect([shows("Max"), shows("Ned")]).toEqual([undefined, "small:Ned 1"]);
+  expect(run.callsOf(devicesService.glance)).toEqual([{ id: "Max" }, { id: "Ned" }, { id: "Max" }]);
+});
+
+/** Computers of these names in one phone's window, each with its own
+ * `emulator-5554`: names of their own, since a page's pictures outlive a test. */
+async function twoComputers(own: string, other: string) {
+  const stateOf = (name: string, on = true): DevicesState => ({
+    hub: { kind: "off" },
+    devices: on ? [{ ...phoneNamed("emulator-5554"), kind: "emulator", name: `${name}'s` }] : [],
+    guidance: sections,
+    usbHelp: null,
+    drivers: {},
+  });
+  const computer = (name: string) => {
+    const port = testWindowPort();
+    port.set(devicesService.state, stateOf(name));
+    port.on(devicesService.discover, () => undefined);
+    port.on(devicesService.glance, () => glanced(`${name}'s screen`));
+    return { name, port, here: false };
+  };
+  const [first, second] = [computer(own), computer(other)];
+  const peers = testPeers([first, second], { views });
+  const { element } = peers.window(viewOf(), { at: { view: "main", params: {} } });
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  return {
+    own: first.port,
+    other: second.port,
+    peers,
+    open: () => act(async () => root?.render(testFrame({ hand: true }).wrap(element))),
+    /** Whether the other lists its emulator. */
+    otherLists: (on: boolean) =>
+      act(async () => second.port.set(devicesService.state, stateOf(other, on))),
+  };
+}
+
+test("each computer's devices are glanced at on it, the same ID on both apart, and one leaving takes only its own", async () => {
+  const { own, other, open, otherLists } = await twoComputers("studio", "tower");
+  await open();
+  expect([shows("studio's"), shows("tower's")]).toEqual([
+    "small:studio's screen",
+    "small:tower's screen",
+  ]);
+  for (const port of [own, other]) {
+    expect(port.callsOf(devicesService.glance)).toEqual([{ id: "emulator-5554" }]);
+    expect(port.callsOf(devicesService.takeScreenshot)).toEqual([]);
+  }
+  other.on(devicesService.glance, () => new Promise(() => {}));
+  await otherLists(false);
+  await otherLists(true);
+  expect([shows("studio's"), shows("tower's")]).toEqual(["small:studio's screen", undefined]);
+});
+
+test("a computer that doesn't answer holds up no other's pictures", async () => {
+  const { own, open } = await twoComputers("attic", "cellar");
+  own.on(devicesService.glance, () => new Promise(() => {}));
+  await open();
+  expect(own.callsOf(devicesService.glance)).toHaveLength(1);
+  expect([shows("attic's"), shows("cellar's")]).toEqual([undefined, "small:cellar's screen"]);
+});
+
+test("a computer away is asked for no picture until it is back", async () => {
+  const { other, peers, open } = await twoComputers("desk", "shed");
+  await open();
+  const again = peers.away("shed");
+  await act(async () => {});
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 31_000);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(other.callsOf(devicesService.glance)).toHaveLength(1);
+  expect(shows("shed's")).toBe("small:shed's screen");
+  await act(async () => again());
+  expect(other.callsOf(devicesService.glance)).toHaveLength(2);
 });
 
 test("no device but one that is on is pictured, and one asleep or that can't be is an empty shape", async () => {
@@ -255,7 +376,7 @@ test("no device but one that is on is pictured, and one asleep or that can't be 
     screen: { platform: "android", serial: "Hana", booting: true },
   };
   const { run } = await draw([locked, emulator, booting], listOf);
-  expect(run.callsOf(devicesService.takeScreenshot)).toEqual([]);
+  expect(run.callsOf(devicesService.glance)).toEqual([]);
   expect(tile("Hana").textContent).toBe("HanaStarting…");
   expect(tile("Hana").querySelector(".matter-working")).not.toBeNull();
   await act(async () => root?.unmount());

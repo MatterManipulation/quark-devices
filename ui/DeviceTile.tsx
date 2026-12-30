@@ -1,6 +1,6 @@
 // A device in a phone's list: its own screen in its own proportions, with its
 // name and how it stands under it. The picture is a page's too (pictures.ts).
-import { useCall } from "@matter/sdk/window";
+import { useCall, useComputer } from "@matter/sdk/window";
 import { Working } from "@matter/ui";
 import { type CSSProperties, useEffect, useState } from "react";
 import { type Device, type DevicesState, devicesService } from "../src/service.js";
@@ -9,20 +9,16 @@ import {
   dropPicture,
   inTurn,
   isFresh,
-  keepPicture,
   keepSmall,
   setAside,
   usePicture,
   usePictureKey,
 } from "./pictures.js";
-import { frameShape, reportShape } from "./shape.js";
+import { frameShape } from "./shape.js";
 import { drawSmall } from "./small.js";
 import { WAITING } from "./stage.js";
 import { useVisible } from "./use-visible.js";
 import "./tile.css";
-
-/** The link that shows a file of the window's computer. */
-export type FileUrl = (path: string) => string;
 
 /** How a device stands, for its tile: one still booting has no screen of its own yet. */
 function standing(device: Device): "on" | "off" | "moving" | "needs" {
@@ -41,40 +37,35 @@ function standing(device: Device): "on" | "off" | "moving" | "needs" {
 
 /** Device `id`'s screen, small, while it is on: taken as the tile comes into
  * sight and as the device turns on, and again only then. */
-function useScreen(id: string, on: boolean, visible: boolean, fileUrl: FileUrl | undefined) {
-  const { run } = useCall(devicesService.takeScreenshot);
+function useScreen(id: string, on: boolean, visible: boolean) {
+  const { run } = useCall(devicesService.glance);
+  const computer = useComputer();
   const key = usePictureKey(id);
   const picture = usePicture(key);
   useEffect(() => {
     if (!on) setAside(key);
   }, [on, key]);
-  const wanted = on && visible && fileUrl !== undefined;
+  const from = computer?.on ?? "";
+  // One away can't be asked: it is as it comes back.
+  const wanted = on && visible && computer?.reached !== false;
   useEffect(() => {
     if (!wanted) return;
     let left = false;
-    inTurn(async () => {
+    inTurn(from, async () => {
       if (left || isFresh(key)) return;
-      const shot = await run({ id });
-      if (shot.ok) keepPicture(key, shot.value.path);
-      else if ("problem" in shot) dropPicture(key);
+      const glance = await run({ id });
+      const small = glance.ok
+        ? await drawSmall(`data:image/png;base64,${glance.value.png}`).catch(() => undefined)
+        : undefined;
+      // Its page took one meanwhile, whole.
+      if (isFresh(key)) return;
+      if (small) keepSmall(key, small);
+      else if (glance.ok || "problem" in glance) dropPicture(key);
     });
     return () => {
       left = true;
     };
-  }, [wanted, key, id, run]);
-  // The page's last as well as its own.
-  const path = wanted && picture?.at && picture.small?.of !== picture.path && picture.path;
-  const url = path && fileUrl?.(path);
-  useEffect(() => {
-    if (!path || !url) return;
-    void drawSmall(url).then(
-      (small) => {
-        reportShape(key, small.shape);
-        keepSmall(key, path, small);
-      },
-      () => dropPicture(key),
-    );
-  }, [key, path, url]);
+  }, [wanted, from, key, id, run]);
   return { key, url: on ? picture?.small?.url : undefined };
 }
 
@@ -83,7 +74,6 @@ export function DeviceTile({
   driver,
   current,
   system,
-  fileUrl,
   choose,
 }: {
   device: Device;
@@ -91,13 +81,11 @@ export function DeviceTile({
   current: boolean;
   /** Its system is said here, where no heading says it. */
   system: boolean;
-  /** None for another computer's, whose files this window can't show. */
-  fileUrl: FileUrl | undefined;
   choose: (id: string) => void;
 }) {
   const [place, setPlace] = useState<Element | null>(null);
   const stands = standing(device);
-  const screen = useScreen(device.id, stands === "on", useVisible(place, false), fileUrl);
+  const screen = useScreen(device.id, stands === "on", useVisible(place, false));
   const said =
     stands === "moving"
       ? WAITING[device.state === "stopping" ? "stopping" : "starting"]

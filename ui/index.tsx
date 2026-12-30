@@ -131,7 +131,6 @@ function Workbench({
       choose={pick.choose}
       {...(phone && {
         phone: {
-          fileUrl: (path) => client.fileUrl(path),
           none: (
             <div className="devices-phone-guide">
               <NoDevices

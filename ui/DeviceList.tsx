@@ -11,8 +11,9 @@ import { StatusDot, useSidebar, WindowDock } from "@matter/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { KIND_TITLES } from "../src/kind-titles.js";
 import { type Device, type DevicesState, devicesService, type Section } from "../src/service.js";
-import { DeviceTile, type FileUrl } from "./DeviceTile.js";
+import { DeviceTile } from "./DeviceTile.js";
 import { AgentMark } from "./icons.js";
+import { useOnlyListed } from "./pictures.js";
 import { quietSides, SECTIONS, type Sections, WAITING } from "./stage.js";
 import "./list.css";
 
@@ -36,7 +37,7 @@ type ListProps = Choosing & {
   said?: string | undefined;
   /** On a phone each device is its screen, Connect a phone is the bar's, and
    * what there is to do with none listed is said here. */
-  phone?: { none: ReactNode; fileUrl?: FileUrl } | undefined;
+  phone?: { none: ReactNode } | undefined;
 };
 
 /** The sidebar: the devices of every computer that runs Devices at the
@@ -53,7 +54,7 @@ export function EveryDeviceList(own: ListProps) {
           computer.own ? (
             <DeviceList {...own} computer={computer.named ? computer.name : undefined} />
           ) : (
-            <OtherDevices computer={computer} phone={own.phone && { none: own.phone.none }} />
+            <OtherDevices computer={computer} phone={own.phone} />
           )
         }
       </OnEach>
@@ -121,6 +122,7 @@ export function DeviceList({
 }: ListProps) {
   // A pick says so: a sidebar lying over the stage as a drawer is put away.
   const { picked } = useSidebar();
+  useOnlyListed(state.devices);
   const pick = (id: string) => {
     choose(id);
     picked();
@@ -256,7 +258,6 @@ function ListSection({
           driver={drivers[device.id]}
           current={selected === device.id}
           system={kind !== "simulator"}
-          fileUrl={phone.fileUrl}
           choose={choose}
         />
       ) : (

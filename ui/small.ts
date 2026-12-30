@@ -14,7 +14,7 @@ const HEIGHT = 600;
 /** A channel at most this bright is black. */
 const BLACK = 16;
 
-/** The picture at `url`, small; it fails when that can't be read. */
+/** The picture at `url`, small; it fails when that is no picture. */
 export async function drawSmall(url: string): Promise<Small> {
   const image = new Image();
   image.crossOrigin = "anonymous";

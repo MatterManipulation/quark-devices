@@ -1,10 +1,12 @@
-// Pictures of a device's screen: the person's twelve, and an agent's one.
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+// Pictures of a device's screen: the person's twelve, an agent's one, and a
+// list's glance.
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import { Quark } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 import { ADB_PROTOCOL } from "../src/android/link.js";
@@ -65,6 +67,146 @@ it.effect(
         ))._tag,
       ).toBe("INVALID_INPUT");
     }),
+);
+
+/** Every file under `folder`, and when each was last written. */
+const filesIn = (folder: string) =>
+  readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .sort()
+    .map((name) => `${name} ${statSync(join(folder, name)).mtimeMs}`);
+
+/** Devices with one ready phone, whose screen is `look 1`, `look 2`, …: each
+ * screencap waits for the test to print it. */
+const onePhone = Effect.gen(function* () {
+  const trackers = yield* Queue.unbounded<Running>();
+  const captures = yield* Queue.unbounded<Running>();
+  const { quark, started } = yield* startDevices({
+    host: LINUX,
+    installed: ["tools"],
+    protocol: ADB_PROTOCOL,
+    start: (each) => {
+      if (!named(each, "adb")) return undefined;
+      const to = each.args.includes("track-devices")
+        ? trackers
+        : each.args.includes("screencap")
+          ? captures
+          : undefined;
+      return to
+        ? Effect.flatMap(running, (program) =>
+            Effect.andThen(Queue.offer(to, program), program.command),
+          )
+        : ended();
+    },
+  });
+  const tracker = yield* Queue.take(trackers);
+  const lists = (...lines: string[]) =>
+    Effect.andThen(
+      tracker.print(frame(...lines)),
+      quark.until(
+        Devices.state,
+        (state) => state.devices.some((d) => d.id === PHONE) === lines.length > 0,
+      ),
+    );
+  const phone = `${PHONE}\tdevice model:Pixel_9`;
+  yield* lists(phone);
+  return {
+    quark,
+    lists,
+    phone,
+    /** The next screencap prints `said` and ends. */
+    shows: (said: string, code = 0) =>
+      Effect.gen(function* () {
+        const capture = yield* Queue.take(captures);
+        yield* capture.print(said);
+        yield* capture.exit(code);
+      }),
+    /** The next screencap, which prints nothing. */
+    stalls: Queue.take(captures),
+    captured: Effect.map(
+      started,
+      (all) => all.filter(({ args }) => args.includes("screencap")).length,
+    ),
+    glance: Effect.map(quark.call(Devices.glance, { id: PHONE }), ({ png }) =>
+      Buffer.from(png, "base64").toString(),
+    ),
+  };
+});
+
+it.effect(
+  "a list's glance is the picture itself: it writes no file, and the person's twelve stay",
+  () =>
+    Effect.gen(function* () {
+      const { quark, shows, glance, captured } = yield* onePhone;
+      for (let shot = 0; shot < 12; shot++) {
+        const taking = yield* Effect.forkScoped(quark.call(Devices.takeScreenshot, { id: PHONE }));
+        yield* shows("the person's");
+        yield* Fiber.join(taking);
+        yield* TestClock.adjust("1 second");
+      }
+      const before = filesIn(quark.dataDir);
+      expect(readdirSync(join(quark.dataDir, "screenshots"))).toHaveLength(12);
+      for (let look = 0; look < 13; look++) {
+        const looking = yield* Effect.forkScoped(glance);
+        yield* shows(`look ${look}`);
+        expect(yield* Fiber.join(looking)).toBe(`look ${look}`);
+        yield* TestClock.adjust("30 seconds");
+      }
+      expect(yield* captured).toBe(25);
+      expect(filesIn(quark.dataDir)).toEqual(before);
+    }),
+);
+
+it.effect("two phones looking share one glance for 30 seconds, and one leaving leaves it", () =>
+  Effect.gen(function* () {
+    const { shows, glance, captured } = yield* onePhone;
+    const first = yield* Effect.forkScoped(glance);
+    const second = yield* Effect.forkScoped(glance);
+    yield* TestClock.adjust("1 millis");
+    yield* Fiber.interrupt(first);
+    yield* shows("look 1");
+    expect(yield* Fiber.join(second)).toBe("look 1");
+    yield* TestClock.adjust("29 seconds");
+    expect(yield* glance).toBe("look 1");
+    expect(yield* captured).toBe(1);
+    yield* TestClock.adjust("1 second");
+    const later = yield* Effect.forkScoped(glance);
+    yield* shows("look 2");
+    expect(yield* Fiber.join(later)).toBe("look 2");
+    expect(yield* captured).toBe(2);
+  }),
+);
+
+it.effect("a phone that leaves takes its glance with it, and one that failed is taken anew", () =>
+  Effect.gen(function* () {
+    const { lists, phone, shows, glance, captured } = yield* onePhone;
+    const first = yield* Effect.forkScoped(glance);
+    yield* shows("look 1");
+    yield* Fiber.join(first);
+    yield* lists();
+    yield* TestClock.adjust("1 millis");
+    yield* lists(phone);
+    const back = yield* Effect.forkScoped(Effect.flip(glance));
+    yield* shows("", 1);
+    expect((yield* Fiber.join(back))._tag).toBe("DEVICE_ACTION_FAILED");
+    const again = yield* Effect.forkScoped(glance);
+    yield* shows("look 2");
+    expect(yield* Fiber.join(again)).toBe("look 2");
+    expect(yield* captured).toBe(3);
+  }),
+);
+
+it.effect("a phone that never answers ends its glance, and the next is taken", () =>
+  Effect.gen(function* () {
+    const { shows, stalls, glance } = yield* onePhone;
+    const first = yield* Effect.forkScoped(Effect.exit(glance));
+    const stalled = yield* stalls;
+    yield* TestClock.adjust("30 seconds");
+    expect((yield* Fiber.join(first))._tag).toBe("Failure");
+    expect(yield* stalled.ended).toBe(true);
+    const next = yield* Effect.forkScoped(glance);
+    yield* shows("look 1");
+    expect(yield* Fiber.join(next)).toBe("look 1");
+  }),
 );
 
 it.effect(

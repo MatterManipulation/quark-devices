@@ -29,6 +29,7 @@ for (const operation of [
   "appearance",
   "setAppearance",
   "takeScreenshot",
+  "glance",
 ] as const) {
   it.effect(`${operation} ends with its program when the phone leaves`, () =>
     Effect.gen(function* () {
@@ -91,7 +92,9 @@ for (const operation of [
                                 id: PHONE,
                                 appearance: input.appearance,
                               })
-                            : quark.call(Devices.takeScreenshot, { id: PHONE });
+                            : operation === "glance"
+                              ? quark.call(Devices.glance, { id: PHONE })
+                              : quark.call(Devices.takeScreenshot, { id: PHONE });
       const call = yield* Effect.forkScoped(Effect.exit(work));
       const program = yield* Queue.take(commands);
       yield* tracker.print(frame());
