@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Device, type DevicesState, devicesService } from "../src/service.js";
 import { DeviceList } from "../ui/DeviceList.js";
+import ui from "../ui/index.js";
 import { LogsPanel } from "../ui/logs.js";
 import { PhoneDevice } from "../ui/PhoneDevice.js";
 import type { Sections } from "../ui/stage.js";
@@ -55,11 +56,12 @@ afterEach(() => {
   root = undefined;
 });
 
-/** Draws `node` in a compact page's window, away from the computer that runs `devices`. */
+/** Draws `node` in a phone's window, away from the computer that runs `devices`. */
 async function draw(
   devices: readonly Device[],
   node: (state: DevicesState) => ReactNode,
   drivers: DevicesState["drivers"] = {},
+  params: { device?: string } = {},
 ) {
   const state: DevicesState = {
     hub: { kind: "off" },
@@ -74,15 +76,13 @@ async function draw(
   run.on(devicesService.appearance, () => ({ appearance: "light" as const }));
   run.on(devicesService.takeOver, () => undefined);
   run.on(devicesService.resume, () => undefined);
-  const frame = testFrame({ compact: true });
+  const frame = testFrame({ hand: true });
   const peers = testPeers([{ name: "studio", port: run, here: false }], { views });
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
-    root?.render(
-      frame.wrap(peers.window(node(state), { at: { view: "main", params: {} } }).element),
-    ),
+    root?.render(frame.wrap(peers.window(node(state), { at: { view: "main", params } }).element)),
   );
-  return { run, frame };
+  return { run, frame, state };
 }
 const page =
   (device: Device, start = vi.fn()) =>
@@ -115,9 +115,11 @@ test("a phone's list says each device's state in words, and Connect a phone is t
     ),
     { [pixel.id]: "agents" },
   );
-  expect(
-    [...document.querySelectorAll(".devices-row-detail")].map((detail) => detail.textContent),
-  ).toEqual(["An agent is using it · Android 16", "Needs you", "Off"]);
+  expect([...document.querySelectorAll("nav li button")].map((row) => row.textContent)).toEqual([
+    "Pixel 9An agent is using it · Android 16",
+    "Android phoneNeeds you",
+    "PhoneOff",
+  ]);
   const { dock } = frame.actions();
   expect(dock).toMatchObject({ label: "Connect a phone", quiet: true });
   await act(async () => dock?.onSelect?.());
@@ -189,3 +191,31 @@ test("a log's page on a phone has its tools in the head and its search in the ba
   expect(document.querySelector("input")?.getAttribute("aria-label")).toBe("Search the log");
   expect(document.querySelector("h2")).toBeNull();
 });
+
+test.each(["page", "log"])(
+  "a device that goes while its %s shows on a phone returns to the list; another's going leaves it",
+  async (shown) => {
+    const View = ui.View;
+    if (!View) throw new Error("No Devices view");
+    const { run, frame, state } = await draw(
+      [pixel, emulator],
+      () => <View client={testClient({ fileUrl: (path: string) => `file:${path}` })} />,
+      {},
+      { device: pixel.id },
+    );
+    const list = "Connect a phone";
+    expect(frame.actions().dock?.label).toBe(list);
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>("nav button")]
+        .find((row) => row.textContent?.includes(pixel.name))
+        ?.click(),
+    );
+    if (shown === "log") await act(async () => frame.setEndPanel(true));
+    const now = (devices: readonly Device[]) =>
+      act(async () => run.set(devicesService.state, { ...state, devices }));
+    await now([pixel]);
+    expect(frame.actions().dock?.label).not.toBe(list);
+    await now([]);
+    expect(frame.actions().dock?.label).toBe(list);
+  },
+);

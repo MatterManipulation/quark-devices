@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- On a phone Devices is a list of your devices with the state of each, and a page for each one: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar.
+- On a phone Devices is a list of your devices with the state of each, and a page for each one: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar. A device that goes while its page shows returns you to the list.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

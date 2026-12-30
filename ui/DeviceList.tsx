@@ -7,7 +7,7 @@ import {
   useEverywhere,
   useNavigate,
 } from "@matter/sdk/window";
-import { StatusDot, useSidebar, WindowDock } from "@matter/ui";
+import { HandRow, StatusDot, useSidebar, WindowDock } from "@matter/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { KIND_TITLES } from "../src/kind-titles.js";
 import { type Device, type DevicesState, devicesService, type Section } from "../src/service.js";
@@ -254,7 +254,7 @@ function ListSection({
         current={selected === device.id}
         agent={drivers[device.id] === "agents"}
         system={kind !== "simulator"}
-        state={phone}
+        phone={phone}
         choose={choose}
       />
       {device.id === needsFor && help}
@@ -315,35 +315,44 @@ function DeviceRow({
   current,
   agent,
   system,
-  state,
+  phone,
   choose,
 }: {
   device: Device;
   current: boolean;
   agent: boolean;
   system: boolean;
-  /** Its state in words, which the dot alone says beside a stage. */
-  state: boolean;
+  /** Its state is in words there, which beside a stage the dot says. */
+  phone: boolean;
   choose: (id: string) => void;
 }) {
   const moving = device.state === "starting" || device.state === "stopping";
   const waiting = device.state !== "ready" && device.state !== "off" && !moving;
   const kept = system ? device.detail : undefined;
-  const now = agent ? "An agent is using it" : device.state === "ready" ? "On" : "Off";
-  const detail = moving
-    ? WAITING[device.state]
-    : waiting
-      ? "Needs you"
-      : state
-        ? [now, kept].filter(Boolean).join(" · ")
-        : kept;
+  const now = moving ? WAITING[device.state] : waiting ? "Needs you" : undefined;
+  if (phone) {
+    const is = agent ? "An agent is using it" : device.state === "ready" ? "On" : "Off";
+    return (
+      <HandRow
+        name={device.name}
+        line={
+          <span className={waiting ? "devices-needs" : undefined}>
+            {now ?? [is, kept].filter(Boolean).join(" · ")}
+          </span>
+        }
+        value={agent && <AgentMark label="" />}
+        aria-current={current || undefined}
+        onClick={() => choose(device.id)}
+      />
+    );
+  }
+  const detail = now ?? kept;
   return (
     <button
       type="button"
       className="devices-row"
       aria-current={current || undefined}
       data-state={device.state}
-      data-waiting={state && waiting ? "" : undefined}
       data-device={device.id}
       onClick={() => choose(device.id)}
     >
@@ -358,15 +367,9 @@ function DeviceRow({
           </span>
         )}
         {/* The dot says it to the eye; this says it to a screen reader. */}
-        {device.state === "ready" && !agent && !state && (
-          <span className="devices-hidden">, running</span>
-        )}
+        {device.state === "ready" && !agent && <span className="devices-hidden">, running</span>}
       </span>
-      {agent ? (
-        <AgentMark label="An agent is using it" />
-      ) : (
-        waiting && !state && <StatusDot tone="warn" />
-      )}
+      {agent ? <AgentMark label="An agent is using it" /> : waiting && <StatusDot tone="warn" />}
     </button>
   );
 }

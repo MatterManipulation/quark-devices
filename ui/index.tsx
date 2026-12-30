@@ -1,6 +1,7 @@
 import type { PlaceProps, QuarkClient } from "@matter/sdk/window";
 import { defineUi, useComputer, useLive, useNavigate, useWindowName } from "@matter/sdk/window";
-import { Button, ProblemNotice, SidebarLayout, useInHand } from "@matter/ui";
+import { Button, ProblemNotice, SidebarLayout, useInHand, useSidebar } from "@matter/ui";
+import { useEffect, useRef } from "react";
 import type { Device, DevicesState } from "../src/service.js";
 import { devicesService } from "../src/service.js";
 import { ConnectPhone } from "./ConnectPhone.js";
@@ -148,6 +149,7 @@ function Workbench({
       <SidebarLayout
         sidebar={list}
         endPanelLabel="Logs"
+        endPanelIcon="logs"
         endPanel={
           device && (
             <LogsPanel
@@ -161,6 +163,7 @@ function Workbench({
           )
         }
       >
+        <ListOnceGone gone={pick.gone} />
         {device ? (
           <PhoneDevice
             key={device.id}
@@ -202,6 +205,17 @@ function Workbench({
       />
     </SidebarLayout>
   );
+}
+
+/** On a phone, returns to the list as the device its page is of goes. */
+function ListOnceGone({ gone }: { gone: boolean }) {
+  const { showList } = useSidebar();
+  const was = useRef(gone);
+  useEffect(() => {
+    if (gone && !was.current) showList();
+    was.current = gone;
+  }, [gone, showList]);
+  return null;
 }
 
 /** The device a phone's page is of: the one picked, else the first that is on. */

@@ -60,32 +60,8 @@
   font-size: var(--matter-size-caption);
   font-weight: 500;
 }
-.devices-list[data-phone] .devices-row {
-  min-height: var(--matter-row-tall);
-  gap: 14px;
-  padding: 8px var(--matter-gutter);
-  border-radius: 0;
-  background: none;
-}
-.devices-list[data-phone] .devices-row:active {
-  background: var(--matter-press);
-}
-.devices-list[data-phone] .devices-row-text {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 2px;
-}
-.devices-list[data-phone] .devices-row-text > * {
-  grid-column: 1;
-}
-.devices-list[data-phone] .devices-row-dot {
-  display: none;
-}
-.devices-list[data-phone] .devices-row-name {
-  color: var(--matter-text-strong);
-  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
-}
-.devices-list[data-phone]
-  :is(.devices-row-detail, .devices-section-said, .devices-computer-said, .devices-quiet-link) {
+.devices-list[data-phone] :is(.devices-section-said, .devices-computer-said, .devices-quiet-link) {
+  padding-inline: var(--matter-gutter);
   font-size: var(--matter-size-small);
 }
 .devices-list[data-phone] .devices-runtime {
@@ -99,12 +75,12 @@
   font-size: var(--matter-size-small);
   line-height: var(--matter-target);
 }
-.devices-list[data-phone] :is(.devices-section-said, .devices-computer-said, .devices-quiet-link) {
-  padding-inline: var(--matter-gutter);
-}
 
-.devices-list[data-phone] .devices-row[data-waiting] .devices-row-detail {
+.devices-needs {
   color: var(--matter-warn);
+}
+.devices-list[data-phone] svg {
+  display: block;
 }
 
 /* —— A device's page —— */
