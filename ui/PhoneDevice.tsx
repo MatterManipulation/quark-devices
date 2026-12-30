@@ -27,33 +27,36 @@ import { type Tool, useFarTools } from "./tools.js";
 import { useGlance } from "./use-glance.js";
 import "./phone.css";
 
-/** The device's picture as this page last took it, and until then the list's
- * small one. A first may be the list's own, still fresh; the bar's is taken anew. */
+/** The device's picture as this page last took it, or the list's small one
+ * while that is newer. One taken as the page opens may be the list's own, still
+ * fresh; the bar's is taken anew. */
 function useTaken(id: string, on: boolean) {
   const { take: glance, busy, problem } = useGlance();
   const key = usePictureKey(id);
-  const small = usePicture(key)?.small.url;
-  const [whole, setWhole] = useState<string>();
+  const last = usePicture(key);
+  const [whole, setWhole] = useState<{ url: string; at: number }>();
   const take = (fresh?: true) =>
     void glance(id, fresh).then((taken) => {
       if (!taken.ok) return;
-      setWhole(taken.url);
+      const at = Date.now();
+      setWhole({ url: taken.url, at });
       drawSmall(taken.url).then(
-        (drawn) => keepSmall(key, drawn),
+        (drawn) => keepSmall(key, drawn, at),
         () => setWhole(undefined),
       );
     });
-  // One as the person opens it, and as it comes on.
+  // One each time the person opens it (it stays drawn under the list), and as it comes on.
   const inSight = useWindowInSight();
   const taken = useRef(false);
   useEffect(() => {
-    if (!on) taken.current = false;
-    else if (inSight && !taken.current) {
+    if (!on || !inSight) taken.current = false;
+    else if (!taken.current) {
       taken.current = true;
       take();
     }
   });
-  return { url: whole ?? small, anew: () => take(true), busy, problem };
+  const url = whole && whole.at >= (last?.at ?? 0) ? whole.url : last?.small.url;
+  return { url, anew: () => take(true), busy, problem };
 }
 
 export function PhoneDevice({

@@ -278,6 +278,25 @@ const viewOf = () => {
   return <View client={testClient({ fileUrl: (path: string) => `file:${path}` })} />;
 };
 
+test("a device's page opened again takes a picture as at first, and shows no older one than the list's meanwhile", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { run, frame } = await draw([phoneNamed("Oda")], viewOf);
+  await act(async () => tile("Oda").click());
+  expect(whole()).toEqual(wholeOf("Oda 1"));
+  vi.setSystemTime(Date.now() + 31_000);
+  run.on(devicesService.glance, () => glanced("Oda 2"));
+  await act(async () => frame.back());
+  expect(shows("Oda")).toBe("small:Oda 2");
+  let come = (_: Glance) => {};
+  run.on(devicesService.glance, () => new Promise((done) => (come = done)));
+  const asked = run.callsOf(devicesService.glance).length;
+  await act(async () => tile("Oda").click());
+  expect(run.callsOf(devicesService.glance).slice(asked)).toEqual([{ id: "Oda" }]);
+  expect(whole()).toEqual(["small:Oda 2"]);
+  await act(async () => come(glanced("Oda 3")));
+  expect(whole()).toEqual(wholeOf("Oda 3"));
+});
+
 test("a device that goes off shows nothing, and is pictured anew as it turns on", async () => {
   const gia = phoneNamed("Gia");
   const { run, state } = await draw([gia], viewOf);

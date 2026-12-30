@@ -40,10 +40,10 @@ export const usePicture = (key: string): Picture | undefined =>
 
 export const isFresh = (key: string) => Date.now() - (pictures.get(key)?.at ?? 0) < FRESH_MS;
 
-/** Keeps what the list or a device's page took. */
-export function keepSmall(key: string, small: Small) {
+/** Keeps what the list or a device's page took, `at` when it came. */
+export function keepSmall(key: string, small: Small, at = Date.now()) {
   reportShape(key, small.shape);
-  put(key, { at: Date.now(), small });
+  put(key, { at, small });
 }
 
 /** Its device went off: the next to be taken is its first again. */
