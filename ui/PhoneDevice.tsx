@@ -21,24 +21,24 @@ import { Guide, HelpView } from "./Guide.js";
 import { useElsewhere } from "./here.js";
 import { AgentMark } from "./icons.js";
 import { keepSmall, usePicture, usePictureKey } from "./pictures.js";
-import { dataUrl, drawSmall } from "./small.js";
+import { drawSmall } from "./small.js";
 import { type Sections, WAITING } from "./stage.js";
 import { type Tool, useFarTools } from "./tools.js";
+import { useGlance } from "./use-glance.js";
 import "./phone.css";
 
 /** The device's picture as this page last took it, and until then the list's
  * small one. A first may be the list's own, still fresh; the bar's is taken anew. */
 function useTaken(id: string, on: boolean) {
-  const { run, busy, problem } = useCall(devicesService.glance);
+  const { take: glance, busy, problem } = useGlance();
   const key = usePictureKey(id);
   const small = usePicture(key)?.small.url;
   const [whole, setWhole] = useState<string>();
   const take = (fresh?: true) =>
-    void run({ id, ...(fresh ? { fresh } : {}) }).then((glance) => {
-      if (!glance.ok) return;
-      const url = dataUrl(glance.value);
-      setWhole(url);
-      drawSmall(url).then(
+    void glance(id, fresh).then((taken) => {
+      if (!taken.ok) return;
+      setWhole(taken.url);
+      drawSmall(taken.url).then(
         (drawn) => keepSmall(key, drawn),
         () => setWhole(undefined),
       );

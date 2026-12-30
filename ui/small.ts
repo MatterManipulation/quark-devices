@@ -14,10 +14,6 @@ const HEIGHT = 600;
 /** A channel at most this bright is black. */
 const BLACK = 16;
 
-/** A glance as an image's address: no page fetches it again. */
-export const dataUrl = ({ image, mimeType }: { image: string; mimeType: string }) =>
-  `data:${mimeType};base64,${image}`;
-
 /** The picture at `url`, small; it fails when that is no picture. */
 export async function drawSmall(url: string): Promise<Small> {
   const image = new Image();

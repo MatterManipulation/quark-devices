@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
+import { QUARK_LIMITS } from "@matter/sdk";
 import { Quark } from "@matter/sdk/backend";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -196,6 +197,36 @@ it.effect("a new picture asked for is taken at once, and stands in place of the 
     expect(yield* glance).toBe("look 2");
     expect(yield* captured).toBe(2);
   }),
+);
+
+it.effect(
+  "a picture past what one answer holds comes in parts, all of one taking or not at all",
+  () =>
+    Effect.gen(function* () {
+      const { quark, shows, captured } = yield* onePhone;
+      const whole = "a busy wallpaper ".repeat(300_000);
+      const first = yield* Effect.forkScoped(quark.call(Devices.glance, { id: PHONE }));
+      yield* shows(whole);
+      const { taking, parts, image } = yield* Fiber.join(first);
+      expect(parts).toBeGreaterThan(1);
+      const images = [image];
+      for (let part = 1; part < parts; part++) {
+        const next = yield* quark.call(Devices.glance, { id: PHONE, rest: { taking, part } });
+        expect(next.taking).toBe(taking);
+        images.push(next.image);
+      }
+      for (const each of images)
+        expect(JSON.stringify({ image: each }).length).toBeLessThan(QUARK_LIMITS.resultBytes);
+      expect(said({ image: images.join("") }) === whole).toBe(true);
+      expect(yield* captured).toBe(1);
+      // Another phone's new picture takes its place: no part of the first comes after.
+      const anew = yield* Effect.forkScoped(quark.call(Devices.glance, { id: PHONE, fresh: true }));
+      yield* shows("look 2");
+      yield* Fiber.join(anew);
+      const late = quark.call(Devices.glance, { id: PHONE, rest: { taking, part: 1 } });
+      expect((yield* Effect.flip(late))._tag).toBe("GLANCE_GONE");
+      expect(yield* captured).toBe(2);
+    }),
 );
 
 it.effect("a phone that leaves takes its glance with it, and one that failed is taken anew", () =>

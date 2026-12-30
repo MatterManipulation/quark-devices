@@ -19,6 +19,7 @@ import { jpegShotCommand, screencapCommand } from "./device-actions.js";
 import {
   DeviceActionFailed,
   type Failing,
+  GlanceGone,
   InvalidInput,
   type IoFailed,
   type shotErrors,
@@ -36,11 +37,19 @@ const GLANCE_TAKES = "30 seconds";
 /** An Android screenshot past this isn't one: something else is talking. */
 const SCREENSHOT_MAX = 64_000_000;
 
+/** The most of a glance one answer holds, in characters: Matter sends none past 4 MB. */
+const GLANCE_PART = 3_000_000;
+
 type MimeType = "image/png" | "image/jpeg";
 /** A device's screen in base64. */
 interface Glance {
   readonly image: string;
   readonly mimeType: MimeType;
+}
+/** One taking of a glance: what it is called, and it once it came. */
+interface Taking {
+  readonly taking: string;
+  readonly came: Deferred.Deferred<Glance, ShotFailure>;
 }
 type ShotFailure = Failing<typeof shotErrors> | IoFailed | MatterFailure;
 
@@ -51,8 +60,12 @@ export class Shots extends Context.Service<
      * answers where it is. */
     readonly take: (id: string) => Effect.Effect<{ path: string }, ShotFailure>;
     /** Device `id`'s screen, written nowhere: one stands for `GLANCE_STANDS` in
-     * memory, or until the device is no longer ready or a `fresh` one is asked for. */
-    readonly glance: (id: string, fresh?: boolean) => Effect.Effect<Glance, ShotFailure>;
+     * memory, or until the device is no longer ready or a `fresh` one is asked for.
+     * Its first part, or of the taking that stands the one `rest` names. */
+    readonly glance: (
+      id: string,
+      of?: { fresh?: true; rest?: { taking: string; part: number } },
+    ) => Effect.Effect<Glance & { taking: string; parts: number }, ShotFailure | GlanceGone>;
     /** Copies a file in Devices' screenshots folder to where the person chose. */
     readonly save: (from: string, to: string) => Effect.Effect<void, InvalidInput | IoFailed>;
     /** Device `id`'s screen for an agent, small enough to be shown to it. */
@@ -122,13 +135,10 @@ function make() {
     });
 
     /** The glances that stand, each from when its taking began. */
-    const glances = new Map<string, Deferred.Deferred<Glance, ShotFailure>>();
+    const glances = new Map<string, Taking>();
     /** Takes a glance of device `id` for all who ask, then keeps it, some
      * megabytes, while it stands; one that failed isn't kept. */
-    const takeGlance = Effect.fn(function* (
-      id: string,
-      glance: Deferred.Deferred<Glance, ShotFailure>,
-    ) {
+    const takeGlance = Effect.fn(function* (id: string, glance: Taking) {
       const taken = yield* whileReady(roster, id, forAgent(id)).pipe(
         Effect.timeoutOrElse({
           duration: GLANCE_TAKES,
@@ -149,7 +159,7 @@ function make() {
       // A fresh one may stand in its place by now.
       const drop = () => glances.get(id) === glance && glances.delete(id);
       if (Exit.isFailure(taken)) drop();
-      yield* Deferred.done(glance, taken);
+      yield* Deferred.done(glance.came, taken);
       if (Exit.isFailure(taken)) return;
       yield* roster.changes.pipe(
         Stream.filter((devices) => !devices.some((d) => d.id === id && d.state === "ready")),
@@ -160,13 +170,22 @@ function make() {
     });
 
     return Shots.of({
-      glance: Effect.fn(function* (id, fresh) {
-        const standing = glances.get(id);
-        if (standing && !fresh) return yield* Deferred.await(standing);
-        const glance = Deferred.makeUnsafe<Glance, ShotFailure>();
-        glances.set(id, glance);
-        yield* Effect.forkIn(takeGlance(id, glance), owner);
-        return yield* Deferred.await(glance);
+      glance: Effect.fn(function* (id, { fresh, rest } = {}) {
+        let glance = glances.get(id);
+        if (rest && glance?.taking !== rest.taking) return yield* new GlanceGone();
+        if (!glance || fresh) {
+          glance = { taking: randomUUID(), came: Deferred.makeUnsafe() };
+          glances.set(id, glance);
+          yield* Effect.forkIn(takeGlance(id, glance), owner);
+        }
+        const { image, mimeType } = yield* Deferred.await(glance.came);
+        const from = (rest?.part ?? 0) * GLANCE_PART;
+        return {
+          taking: glance.taking,
+          parts: Math.ceil(image.length / GLANCE_PART),
+          image: image.slice(from, from + GLANCE_PART),
+          mimeType,
+        };
       }),
       take: Effect.fn(function* (id) {
         const png = yield* screenPng(id);

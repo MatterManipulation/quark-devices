@@ -1,9 +1,9 @@
 // A device in a phone's list: its own screen in its own proportions, with its
 // name and how it stands under it. The picture is a page's too (pictures.ts).
-import { useCall, useComputer } from "@matter/sdk/window";
+import { useComputer } from "@matter/sdk/window";
 import { Working } from "@matter/ui";
 import { type CSSProperties, useEffect, useState } from "react";
-import { type Device, type DevicesState, devicesService } from "../src/service.js";
+import type { Device, DevicesState } from "../src/service.js";
 import { AgentMark, Icon } from "./icons.js";
 import {
   dropPicture,
@@ -15,8 +15,9 @@ import {
   usePictureKey,
 } from "./pictures.js";
 import { frameShape } from "./shape.js";
-import { dataUrl, drawSmall } from "./small.js";
+import { drawSmall } from "./small.js";
 import { WAITING } from "./stage.js";
+import { useGlance } from "./use-glance.js";
 import { useVisible } from "./use-visible.js";
 import "./tile.css";
 
@@ -38,7 +39,7 @@ function standing(device: Device): "on" | "off" | "moving" | "needs" {
 /** Device `id`'s screen, small, while it is on: taken as the tile comes into
  * sight and as the device turns on, and again only then. */
 function useScreen(id: string, on: boolean, visible: boolean) {
-  const { run } = useCall(devicesService.glance);
+  const { take } = useGlance();
   const computer = useComputer();
   const key = usePictureKey(id);
   const picture = usePicture(key);
@@ -53,10 +54,8 @@ function useScreen(id: string, on: boolean, visible: boolean) {
     let left = false;
     inTurn(from, async () => {
       if (left || isFresh(key)) return;
-      const glance = await run({ id });
-      const small = glance.ok
-        ? await drawSmall(dataUrl(glance.value)).catch(() => undefined)
-        : undefined;
+      const glance = await take(id);
+      const small = glance.ok ? await drawSmall(glance.url).catch(() => undefined) : undefined;
       // Its page took one meanwhile.
       if (isFresh(key)) return;
       if (small) keepSmall(key, small);
@@ -65,7 +64,7 @@ function useScreen(id: string, on: boolean, visible: boolean) {
     return () => {
       left = true;
     };
-  }, [wanted, from, key, id, run]);
+  }, [wanted, from, key, id, take]);
   return { key, url: on ? picture?.small.url : undefined };
 }
 

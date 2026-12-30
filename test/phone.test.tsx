@@ -2,7 +2,7 @@
 // Devices on a phone, away from its computer: the list shows each device's
 // screen and says its state, and a device's page shows a picture of its screen
 // and has what works from there.
-import { testClient, testFrame, testPeers, testWindowPort } from "@matter/testing";
+import { testClient, testFailure, testFrame, testPeers, testWindowPort } from "@matter/testing";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
@@ -16,16 +16,21 @@ import type { Sections } from "../ui/stage.js";
 import { views } from "../ui/views.js";
 
 // jsdom draws no picture: one is small by its data's words.
-vi.mock("../ui/small.js", async (real) => ({
-  ...(await real<typeof import("../ui/small.js")>()),
+vi.mock("../ui/small.js", () => ({
   drawSmall: vi.fn(async (url: string) => ({
     shape: 0.5,
     url: `small:${atob(url.split("base64,")[1] ?? "")}`,
   })),
 }));
-type Glance = { image: string; mimeType: "image/png" | "image/jpeg" };
+type Glance = { taking: string; parts: number; image: string; mimeType: "image/png" };
+type Rest = { taking: string; part: number };
 /** What a computer answers for a glance of a screen that shows `said`. */
-const glanced = (said: string): Glance => ({ image: btoa(said), mimeType: "image/png" });
+const glanced = (said: string): Glance => ({
+  taking: said,
+  parts: 1,
+  image: btoa(said),
+  mimeType: "image/png",
+});
 /** The whole picture a device's page shows, by what its screen said. */
 const whole = () =>
   document.querySelector(".devices-phone-picture")?.getAttribute("src")?.split("base64,") ?? [];
@@ -92,7 +97,7 @@ async function draw(
   node: (state: DevicesState) => ReactNode,
   drivers: DevicesState["drivers"] = {},
   params: { device?: string } = {},
-  glance: (id: string) => Glance | Promise<Glance> = (id) => glanced(`${id} 1`),
+  glance: (id: string, rest?: Rest) => Glance | Promise<Glance> = (id) => glanced(`${id} 1`),
 ) {
   const state: DevicesState = {
     hub: { kind: "off" },
@@ -103,7 +108,7 @@ async function draw(
   };
   const run = testWindowPort();
   run.set(devicesService.state, state);
-  run.on(devicesService.glance, ({ id }) => glance(id));
+  run.on(devicesService.glance, ({ id, rest }) => glance(id, rest));
   run.on(devicesService.appearance, () => ({ appearance: "light" as const }));
   run.on(devicesService.takeOver, () => undefined);
   run.on(devicesService.resume, () => undefined);
@@ -424,6 +429,28 @@ test("a device's page on a phone glances at it as it opens, and anew from the ba
       .more.flat()
       .map(({ label }) => label),
   ).toEqual(["Open a link", "Switch to dark", "Open dev menu"]);
+});
+
+test("a picture in parts is joined of one taking alone: one gone midway begins again, in the list and on the page", async () => {
+  const mia = phoneNamed("Mia");
+  for (const node of [listOf, page(mia)]) {
+    const asked: string[] = [];
+    // Another phone takes a new one before the rest of the first is asked for.
+    const answers = (_id: string, rest?: Rest) => {
+      asked.push(rest ? `${rest.taking} ${rest.part}` : "begins");
+      if (rest?.taking === "one") throw testFailure({ code: "GLANCE_GONE", message: "Gone." });
+      const taking = asked.length === 1 ? "one" : "two";
+      const image = btoa(`${taking} whole`);
+      const half = rest ? image.slice(5) : image.slice(0, 5);
+      return { ...glanced(""), taking, parts: 2, image: half };
+    };
+    await draw([mia], node, {}, {}, answers);
+    expect(asked).toEqual(["begins", "one 1", "begins", "two 1"]);
+    if (node === listOf) expect(shows("Mia")).toBe("small:two whole");
+    else expect(whole()).toEqual(wholeOf("two whole"));
+    expect(document.body.textContent).not.toContain("Gone.");
+    await act(async () => root?.unmount());
+  }
 });
 
 test("an emulator's page on a phone pictures it once it has booted, and not before", async () => {

@@ -369,6 +369,11 @@ export const pageErrors = [
 export const logErrors = [...onDeviceErrors, AppNotFound, LogUnreadable] as const;
 export const followErrors = [...logErrors, LogStopped] as const;
 export const copyErrors = [...onDeviceErrors, NotAFile] as const;
+/** A window that asked for the rest of it asks for a glance anew. */
+export class GlanceGone extends CodedError<GlanceGone>()("GLANCE_GONE", {
+  message: "The device's picture was gone before all of it came.",
+  guidance: "Take a new picture.",
+}) {}
 export const shotErrors = [...onDeviceErrors, ...hubErrors] as const;
 
 export type Failing<List extends readonly (abstract new (...args: never) => unknown)[]> =

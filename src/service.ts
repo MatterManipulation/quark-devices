@@ -10,6 +10,7 @@ import {
   copyErrors,
   DeviceNotFound,
   followErrors,
+  GlanceGone,
   hubErrors,
   InvalidInput,
   IoFailed,
@@ -401,14 +402,21 @@ export const devicesService = defineService("devices", {
   },
   /** Its screen for a phone's list and page, in base64: an answer and no file,
    * at most one taken in 30 seconds however many windows ask, but for a `fresh`
-   * one, which the person asked for. */
+   * one, which the person asked for. One too big for an answer comes in `parts`:
+   * the first, then the `rest` of the same `taking`, or none once that is gone. */
   glance: {
-    input: { id, fresh: Schema.optionalKey(Schema.Literal(true)) },
+    input: {
+      id,
+      fresh: Schema.optionalKey(Schema.Literal(true)),
+      rest: Schema.optionalKey(Schema.Struct({ taking: Schema.String, part: Schema.Int })),
+    },
     output: Schema.Struct({
+      taking: Schema.String,
+      parts: Schema.Int,
       image: Schema.String,
       mimeType: Schema.Literals(["image/png", "image/jpeg"]),
     }),
-    errors: [...shotErrors, IoFailed],
+    errors: [...shotErrors, IoFailed, GlanceGone],
   },
   saveScreenshot: { input: { from: path, to: path }, errors: [InvalidInput, IoFailed] },
   /** A device's log, of an app or of the whole device, followed while a window reads it. */
