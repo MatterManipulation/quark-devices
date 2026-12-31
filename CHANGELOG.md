@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A log that fills fast takes about a third of the work it did: only the lines that arrive are drawn, not all 2,000 again, and typing in its search answers sooner. The list keeps following the newest line when long lines arrive.
+
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
 - A device's screen shows on your other computers: Devices' window there shows it live and takes your taps and every toolbar button, carried by Matter inside your own network, an Android screen at 2.5 Mbit/s while only other computers show it. Where it can't, its place says why, with **Try again**. Agents there that may see Matter's windows see it in their pictures. A phone still shows where the screen is.
