@@ -2,10 +2,12 @@
 // its input, and only with the hub's token.
 import { createServer } from "node:http";
 import { type AddressInfo, connect, createServer as createTcpServer } from "node:net";
+import { it } from "@effect/vitest";
 import { Loopback } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import { TestClock } from "effect/testing";
 import { afterEach, expect, test } from "vitest";
 import { makeEdge } from "../src/edge.js";
 import { allowed, heldProxy, type ProxyOptions, startProxy, tokenOf } from "../src/proxy.js";
@@ -26,7 +28,9 @@ test("reads and stream sockets pass; actions and serve-sim's shell socket don't"
   expect(allowed("GET", "/api/devices/boot", false)).toBe(false);
   expect(allowed("GET", "/vendor/serve-sim/helper/a/b/stream.avcc", false)).toBe(false);
   expect(allowed("GET", "/vendor/serve-emu/ws", false)).toBe(false);
-  expect(allowed("GET", "/vendor/serve-emu/api/metrics", false)).toBe(false);
+  // What the screen client polls and nothing here reads: adb runs for each.
+  for (const unread of ["metrics", "stream-settings", "stream-mode"])
+    expect(allowed("GET", `/vendor/serve-emu/api/${unread}`, false)).toBe(false);
 });
 
 test("the token comes from a bearer header, the query an <img> uses, or the socket's subprotocol", () => {
@@ -103,6 +107,7 @@ test("an allowed read reaches the hub with the token and the proxy's own address
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -131,6 +136,7 @@ test("a wrong token or a route outside the list never reaches the hub, and each 
     simulatorChanged: () => Effect.void,
     refused: (what) => refused.push(what),
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -159,6 +165,7 @@ test("carried to a port on another computer, a connection without the token is r
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -205,6 +212,7 @@ test("another computer's window is the same routes, said to be away, and its vid
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: (serial, viewer) =>
       Effect.sync(() => {
         viewers.push([serial, viewer]);
@@ -258,6 +266,7 @@ test("the proxy's port is offered to Devices' windows for as long as it listens"
             simulatorChanged: () => Effect.void,
             refused: () => {},
             mayCapture: () => Effect.succeed(false),
+            look: () => Effect.succeed(undefined),
             androidDevice: () => Effect.succeed(() => {}),
           },
           edge,
@@ -288,6 +297,7 @@ test("a request whose target isn't a URL is refused, and the proxy keeps serving
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -318,6 +328,7 @@ test("a simulator's capture starts only when Devices allows it, and actions reac
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: (udid) => Effect.succeed(allowed.has(udid)),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -357,6 +368,7 @@ test("a refused socket the window resets doesn't stop the proxy", async () => {
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
   });
   closers.push(proxy.close);
@@ -415,6 +427,7 @@ test("an Android stream reaches the hub only once Devices lets it, and says when
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: (serial) =>
       Effect.callback<() => void>((resume) => {
         events.push(`open ${serial}`);
@@ -459,6 +472,7 @@ test("an Android read holds its device until it's answered, and one that names n
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: (serial) =>
       Effect.callback<() => void>((resume) => {
         events.push(`use ${serial}`);
@@ -509,6 +523,7 @@ test("closing the proxy ends an active upgraded socket and releases its capture"
     simulatorChanged: () => Effect.void,
     refused: () => {},
     mayCapture: () => Effect.succeed(false),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => released.resolve()),
   });
   closers.push(proxy.close);
@@ -543,6 +558,7 @@ test("an iOS stream ending and a failed capture each report their exact simulato
     token: "tok",
     refused: () => {},
     mayCapture: () => Effect.succeed(true),
+    look: () => Effect.succeed(undefined),
     androidDevice: () => Effect.succeed(() => {}),
     simulatorChanged: (udid: string) =>
       Effect.sync(() => {
@@ -567,3 +583,86 @@ test("an iOS stream ending and a failed capture each report their exact simulato
   await second.promise;
   expect(changed).toEqual(["EXACT-SIM", "EXACT-OTHER"]);
 });
+
+it.effect(
+  "a still screen's polls are answered as before until its stream says it turned, or Rotate is asked",
+  () =>
+    Effect.gen(function* () {
+      const asked: string[] = [];
+      let turn: (piece: string) => void = () => {};
+      const hub = createServer((req, res) => {
+        asked.push(`${req.method} ${req.url?.split("?")[0]?.replace("/vendor/serve-emu", "")}`);
+        res.setHeader("content-type", "application/json");
+        res.end(
+          req.url?.includes("foreground")
+            ? '{"ok":true,"app":{"packageName":"com.one","debuggable":false}}'
+            : '{"status":"streaming","pose":"portrait","size":{"width":576,"height":1280}}',
+        );
+      });
+      hub.on("upgrade", (_req, socket) => {
+        socket.on("error", () => {});
+        socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+        );
+        turn = (piece) => socket.write(piece);
+      });
+      yield* Effect.promise(() => new Promise<void>((done) => hub.listen(0, "127.0.0.1", done)));
+      const edge = yield* makeEdge;
+      const proxy = yield* startProxy(
+        {
+          hubPort: (hub.address() as AddressInfo).port,
+          token: "tok",
+          simulatorChanged: () => Effect.void,
+          refused: () => {},
+          mayCapture: () => Effect.succeed(false),
+          look: () => Effect.succeed("mCurrentFocus=one mRotation=0"),
+          androidDevice: () => Effect.succeed(() => {}),
+        },
+        edge,
+      );
+      closers.push(proxy.close, () => {
+        hub.close();
+      });
+      const poll = (path: string, method = "GET") =>
+        Effect.promise(async () => {
+          const answer = await fetch(`${proxy.url}/vendor/serve-emu/api${path}?device=S20`, {
+            method,
+            headers: { authorization: "Bearer tok", origin: "app://matter" },
+          });
+          expect(answer.headers.get("access-control-allow-origin")).toBe("app://matter");
+          return answer.json();
+        });
+      /** Polls until the answers are kept; then the hub is asked for none. */
+      const settle = Effect.gen(function* () {
+        yield* poll("/foreground");
+        yield* poll("");
+        yield* TestClock.adjust("4 seconds");
+        yield* poll("/foreground");
+        yield* poll("");
+        asked.length = 0;
+        expect((yield* poll("/foreground")).app.packageName).toBe("com.one");
+        expect((yield* poll("")).size).toEqual({ width: 576, height: 1280 });
+        expect(asked).toEqual([]);
+      });
+      const stream = upgrade(proxy, "/vendor/serve-emu/ws?device=S20");
+      expect(yield* Effect.promise(() => stream.said)).toContain("101");
+      yield* settle;
+
+      // The message, parted between two chunks.
+      const heard = new Promise<void>((done) => {
+        stream.socket.on("data", (piece) => String(piece).includes("ession") && done());
+      });
+      turn('{"type":"video-s');
+      yield* Effect.promise(() => new Promise((done) => setTimeout(done, 20)));
+      turn('ession","size":{}}');
+      yield* Effect.promise(() => heard);
+      yield* poll("");
+      expect(asked).toEqual(["GET /api"]);
+
+      yield* settle;
+      yield* poll("/orientation", "POST");
+      yield* poll("");
+      expect(asked).toEqual(["POST /api/orientation", "GET /api"]);
+      stream.socket.destroy();
+    }),
+);

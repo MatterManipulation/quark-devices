@@ -32,6 +32,7 @@ import { announced, io, logged, pathKey } from "./programs.js";
 import { heldProxy, type ProxyOptions } from "./proxy.js";
 import { Roster } from "./roster.js";
 import type { DevicesState } from "./service.js";
+import { lookCommand, seenIn } from "./still-answers.js";
 import { Toolchain } from "./toolchain/toolchain.js";
 
 const require = createRequire(import.meta.url);
@@ -44,6 +45,7 @@ export const AGENT_DEVICE_DIR = join(HUB_DIR, "..", "agent-device");
 const SCRCPY_MODULE = join(HUB_DIR, "vendor", "serve-emu", "dist", "scrcpy-server.js");
 const START = "30 seconds";
 const END_CAPTURE = "15 seconds";
+const LOOK = "2 seconds";
 
 /** The hub's startup line: its address and the token it requires. */
 const READY = /http:\/\/localhost:(\d+)\/\?token=([A-Za-z0-9._~-]+)/;
@@ -235,6 +237,13 @@ function make() {
       );
       return { ...address, android, exited: Effect.exit(command.exited) };
     });
+    /** A look that fails says nothing: the hub is asked instead, and says why. */
+    const look = (serial: string) =>
+      roster.onDevice(lookCommand(serial), "The device didn't say what it shows").pipe(
+        Effect.map(seenIn),
+        Effect.timeout(LOOK),
+        Effect.catch(() => Effect.succeed(undefined)),
+      );
     /** The window's way to the hub, on a loopback port of its own. */
     const proxyTo = (hub: { readonly port: number; readonly token: string }) =>
       Effect.gen(function* () {
@@ -243,6 +252,7 @@ function make() {
           {
             hubPort: hub.port,
             token: hub.token,
+            look,
             ...proxyCallbacks(edge, scope, {
               warn: (what) =>
                 Effect.logWarning(
