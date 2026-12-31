@@ -295,7 +295,8 @@ const downloadFrom = Effect.fn(function* (
   const range = response.headers.get("content-range") ?? "";
   const fits = range.startsWith(`bytes ${part}-`) && range.endsWith(`/${archive.size}`);
   if (part > 0 && [206, 416].includes(status) && !fits) return yield* mismatch(archive);
-  if (!body) return yield* failure(archive, "download", new Error(`Google answered ${status}`));
+  if (!response.ok || !body)
+    return yield* failure(archive, "download", new Error(`Google answered ${status}`));
   // A server that knows no ranges answers with the whole archive.
   const whole = part === 0 || status !== 206;
   if (whole) hash = createHash("sha1");
@@ -313,9 +314,14 @@ const downloadFrom = Effect.fn(function* (
     const bytes = Readable.fromWeb(body as ReadableStream<Uint8Array>, { signal });
     if (whole) {
       // Opening the file empties it: not before the answer has shown it's a zip.
-      await once(bytes, "readable");
-      const start: Buffer | null = bytes.read();
-      if (!start || !ZIP_START.startsWith(start.toString("latin1", 0, 4))) {
+      let start = Buffer.alloc(0);
+      while (start.length < ZIP_START.length) {
+        await once(bytes, "readable");
+        const more: Buffer | null = bytes.read();
+        if (!more) break; // Its end.
+        start = Buffer.concat([start, more]);
+      }
+      if (start.toString("latin1", 0, ZIP_START.length) !== ZIP_START) {
         bytes.destroy();
         throw new Error(`Google answered ${status}, but not with a zip`);
       }

@@ -152,6 +152,21 @@ it.each([
 });
 
 it.each([
+  ["a page whose first bytes come alone, as a zip's do", 200, "PK", "roxy error"],
+  ["an answer shorter than a zip's first bytes", 200, "P", "K"],
+  ["an error with a zip in it", 503, "PK\x03\x04", "error"],
+])("keeps its part from %s", async (_, status, first, rest) => {
+  await disk.writeFile(part, BYTES.subarray(0, HALF));
+  answer = (response) => {
+    response.writeHead(status).write(first);
+    setTimeout(() => response.end(rest), 50);
+  };
+  await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
+  expect(asked).toEqual([HALF]);
+  expect(await disk.readFile(part)).toEqual(BYTES.subarray(0, HALF));
+});
+
+it.each([
   ["refuses the range", 416, `bytes */${BYTES.length}`],
   ["sends another range", 206, `bytes 0-${BYTES.length - 1}/${BYTES.length}`],
   ["has a file of another size", 206, `bytes ${HALF}-${BYTES.length}/${BYTES.length + 1}`],
