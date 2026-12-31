@@ -10,12 +10,13 @@ import type { devicesService } from "./service.js";
  * person reads the whole call under Details either way. */
 const COMMAND = /^[a-z][a-z-]{0,31}$/;
 
-export const describeCalls = (roster: Pick<typeof Roster.Service, "find">) => {
+export const describeCalls = (roster: Pick<typeof Roster.Service, "devices">) => {
+  // As listed now: naming a call for its card looks for nothing.
   const onDevice = (id: string, say: (name: string, platform: string) => string | undefined) =>
-    roster.find(id).pipe(
-      Effect.map((device) => say(device.name, device.kind === "simulator" ? "iOS" : "Android")),
-      Effect.catchTag("DEVICE_NOT_FOUND", () => Effect.succeed(undefined)),
-    );
+    Effect.map(roster.devices, (all) => {
+      const device = all.find((each) => each.id === id);
+      return device && say(device.name, device.kind === "simulator" ? "iOS" : "Android");
+    });
   return {
     start: ({ id }) => onDevice(id, (name, platform) => callLine`Start ${name} (${platform})`),
     stop: ({ id }) => onDevice(id, (name, platform) => callLine`Stop ${name} (${platform})`),
