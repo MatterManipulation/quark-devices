@@ -27,6 +27,7 @@ test("reads and stream sockets pass; actions and serve-sim's shell socket don't"
   expect(allowed("GET", "/vendor/serve-sim/helper/a/b/stream.avcc", false)).toBe(false);
   expect(allowed("GET", "/vendor/serve-emu/ws", false)).toBe(false);
   expect(allowed("GET", "/vendor/serve-emu/api/metrics", false)).toBe(false);
+  expect(allowed("GET", "/vendor/serve-emu/api/apps/icon", false)).toBe(false);
 });
 
 test("the token comes from a bearer header, the query an <img> uses, or the socket's subprotocol", () => {
