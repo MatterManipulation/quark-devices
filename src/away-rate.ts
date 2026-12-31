@@ -47,8 +47,10 @@ export const streamRates = Effect.fn(function* <E>(hub: {
       if (here > 0 && full !== undefined) {
         yield* hub.write(serial, full);
         yield* put(serial, (now) => ({ here: now.here, away: now.away }));
-      } else if (here === 0 && away > 0 && full === undefined) {
+      } else if (here === 0 && away > 0) {
+        // Asked each time: a capture that ended and began again is back at its own rate.
         const before = yield* hub.read(serial);
+        if (before === AWAY_BITRATE) return;
         yield* hub.write(serial, AWAY_BITRATE);
         yield* put(serial, (now) => ({ ...now, full: before }));
       }
