@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is as large as its model looks at, at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
+- An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

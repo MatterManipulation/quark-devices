@@ -1,11 +1,12 @@
-// An Android screen as an agent is shown it: a PNG no larger than its model looks
-// at, made here from the pixels `screencap` prints. The device's own PNG of a
+// An Android screen as an agent is shown it: a PNG small enough to be seen
+// whole, made here from the pixels `screencap` prints. The device's own PNG of a
 // detailed screen is more than an answer can carry, and takes it most of a second.
 import { promisify } from "node:util";
 import { crc32, deflate, gunzip } from "node:zlib";
 
-/** A model sees no more than this of a picture, on its long side and in all: a
- * larger one would be made smaller again, at a scale nobody tells the agent. */
+/** All of Claude's models see this much of a picture, on its long side and in all. The
+ * newer see more, but for the others a larger one is made smaller again, at a scale
+ * nobody tells the agent. */
 const LONG_SIDE = 1568;
 const PIXELS = 1_176_000;
 /** An answer holds 4 MiB, the picture written as base64. Only noise comes near. */
