@@ -130,12 +130,18 @@ it("goes on from an answer that ends before the archive does", async () => {
 
 const PAGE = "<html>Sign in to the hotel's Wi-Fi</html>";
 it.each([
-  ["", { "content-type": "text/html", "content-length": PAGE.length }],
-  [" of no stated length", { "content-type": "text/html; charset=utf-8" }],
-  [" of no stated type", { "content-length": PAGE.length }],
-])("keeps its part from a page%s that answers in Google's place", async (_, headers) => {
+  ["a page", { "content-type": "text/html", "content-length": PAGE.length }, PAGE],
+  ["a page of no stated length", { "content-type": "TEXT/HTML; charset=utf-8" }, PAGE],
+  ["a page of no stated type", {}, PAGE],
+  [
+    "a compressed text",
+    { "content-type": "text/plain", "content-encoding": "gzip" },
+    gzipSync(PAGE),
+  ],
+  ["nothing", {}, ""],
+])("keeps its part from %s that answers in Google's place", async (_, headers, body) => {
   await disk.writeFile(part, BYTES.subarray(0, HALF));
-  answer = (response) => response.writeHead(200, headers).end(PAGE);
+  answer = (response) => response.writeHead(200, headers).end(body);
   await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
   expect(asked).toEqual([HALF]);
   expect(await disk.readFile(part)).toEqual(BYTES.subarray(0, HALF));
@@ -149,6 +155,7 @@ it.each([
   ["refuses the range", 416, `bytes */${BYTES.length}`],
   ["sends another range", 206, `bytes 0-${BYTES.length - 1}/${BYTES.length}`],
   ["has a file of another size", 206, `bytes ${HALF}-${BYTES.length}/${BYTES.length + 1}`],
+  ["doesn't say the file's size", 206, `bytes ${HALF}-${BYTES.length - 1}/*`],
 ])("asks for the whole when the server %s, its part kept until that comes", async (...given) => {
   const [, status, range] = given;
   await disk.writeFile(part, BYTES.subarray(0, HALF));
@@ -238,6 +245,17 @@ it("Cancel ends the wait for a reconnect and keeps what came", async () => {
   expect((await disk.stat(part)).size).toBe(HALF);
 });
 
+it("Cancel ends the wait for an answer's first bytes and keeps the part", async () => {
+  await disk.writeFile(part, BYTES.subarray(0, HALF));
+  const stop = new AbortController();
+  answer = (response) => {
+    response.writeHead(200).flushHeaders();
+    setTimeout(() => stop.abort(), 50);
+  };
+  await expect(run({ signal: stop.signal })).rejects.toBeDefined();
+  expect(await disk.readFile(part)).toEqual(BYTES.subarray(0, HALF));
+});
+
 it("throws a wrong part away and downloads the whole once", async () => {
   await disk.writeFile(part, randomBytes(HALF));
   const seen: number[] = [];
@@ -260,14 +278,19 @@ it("never installs a file that changed on the server, and leaves none of it", as
 });
 
 it("asks once for a file that isn't what was pinned when it had no part", async () => {
-  answer = (response) => send(response, 0, BYTES.length, randomBytes(BYTES.length));
+  const other = Buffer.concat([BYTES.subarray(0, 4), randomBytes(BYTES.length - 4)]);
+  answer = (response) => send(response, 0, BYTES.length, other);
   await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_MISMATCH" });
   expect(asked).toEqual([0]);
 });
 
 it("starts over with a server that answers a range with the whole archive", async () => {
   await disk.writeFile(part, BYTES.subarray(0, HALF));
-  answer = (response) => send(response, 0);
+  // Its first byte alone, as a slow line may bring it.
+  answer = (response) => {
+    response.write(BYTES.subarray(0, 1));
+    setTimeout(() => response.end(BYTES.subarray(1)), 20);
+  };
   await run();
   expect(asked).toEqual([HALF]);
   await expectInstalled();

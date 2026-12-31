@@ -183,12 +183,13 @@ it.effect("Cancel ends the download for everyone waiting on it and offers it aga
 it.effect("after Cancel, Download goes on from the bytes that came", () =>
   Effect.gen(function* () {
     const asked: (string | null)[] = [];
-    // 3 MB of the tools' 9 MB, then the connection stands still.
+    // 3 MB of the tools' 9 MB, a zip's by their start, then the connection stands still.
+    const first = Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(2_999_996)]);
     vi.stubGlobal("fetch", (_url: string, options: RequestInit) => {
       asked.push(new Headers(options.headers).get("range"));
       const body = new ReadableStream<Uint8Array>({
         start: (stream) => {
-          if (asked.length === 1) stream.enqueue(new Uint8Array(3_000_000));
+          if (asked.length === 1) stream.enqueue(first);
           options.signal?.addEventListener("abort", () => stream.error(options.signal?.reason));
         },
       });

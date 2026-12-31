@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { chmod, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
@@ -269,22 +270,9 @@ const download = Effect.fn(function* (
   yield* downloadFrom(0, archive, path, report);
 });
 
-/** What `response` says it brings of an archive asked for from byte `part` on.
- * None for anything else, such as the sign-in page of a hotel's Wi-Fi. */
-function brings(response: Response, part: number, { size }: Archive): "rest" | "whole" | undefined {
-  const said = (name: string) => response.headers.get(name) ?? "";
-  if (response.status === 206) {
-    const rest = new RegExp(`^bytes ${part}-\\d+/(${size}|\\*)$`);
-    return part > 0 && rest.test(said("content-range")) ? "rest" : undefined;
-  }
-  // Google compresses some archives, and the length it says is then not the pinned one.
-  const length = said("content-encoding") ? "" : said("content-length");
-  const whole =
-    response.ok &&
-    !said("content-type").startsWith("text/html") &&
-    ["", `${size}`].includes(length);
-  return whole ? "whole" : undefined;
-}
+/** The first bytes of a zip. The sign-in page of a hotel's Wi-Fi, or a proxy's
+ * error, may answer in Google's place with any type and length, never with these. */
+const ZIP_START = "PK\x03\x04";
 
 const downloadFrom = Effect.fn(function* (
   part: number,
@@ -303,16 +291,13 @@ const downloadFrom = Effect.fn(function* (
   const response = yield* transfer(archive, "download", (signal) =>
     fetch(archive.url, { signal, headers }),
   );
-  // Nothing of the part is touched before the answer is known to be the archive.
-  const brought = brings(response, part, archive);
-  if (!brought && part > 0 && [206, 416].includes(response.status)) return yield* mismatch(archive);
-  if (!brought || !response.body) {
-    const [type, length] = ["content-type", "content-length"].map((n) => response.headers.get(n));
-    const said = `Google answered ${response.status} with ${length} bytes of ${type}`;
-    return yield* failure(archive, "download", new Error(said));
-  }
+  const { status, body } = response;
+  const range = response.headers.get("content-range") ?? "";
+  const fits = range.startsWith(`bytes ${part}-`) && range.endsWith(`/${archive.size}`);
+  if (part > 0 && [206, 416].includes(status) && !fits) return yield* mismatch(archive);
+  if (!body) return yield* failure(archive, "download", new Error(`Google answered ${status}`));
   // A server that knows no ranges answers with the whole archive.
-  const whole = brought === "whole";
+  const whole = part === 0 || status !== 206;
   if (whole) hash = createHash("sha1");
   let size = whole ? 0 : part;
   const count = new Transform({
@@ -324,10 +309,20 @@ const downloadFrom = Effect.fn(function* (
       done(null, chunk);
     },
   });
-  const body = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
-  yield* transfer(archive, "download", (signal) =>
-    pipeline(body, count, createWriteStream(path, { flags: whole ? "w" : "a" }), { signal }),
-  );
+  yield* transfer(archive, "download", async (signal) => {
+    const bytes = Readable.fromWeb(body as ReadableStream<Uint8Array>, { signal });
+    if (whole) {
+      // Opening the file empties it: not before the answer has shown it's a zip.
+      await once(bytes, "readable");
+      const start: Buffer | null = bytes.read();
+      if (!start || !ZIP_START.startsWith(start.toString("latin1", 0, 4))) {
+        bytes.destroy();
+        throw new Error(`Google answered ${status}, but not with a zip`);
+      }
+      bytes.unshift(start);
+    }
+    await pipeline(bytes, count, createWriteStream(path, { flags: whole ? "w" : "a" }), { signal });
+  });
   if (size < archive.size)
     return yield* failure(archive, "download", new Error(`The answer ended at byte ${size}`));
   if (hash.digest("hex") !== archive.sha1) return yield* mismatch(archive);
