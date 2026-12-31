@@ -261,7 +261,7 @@ export const devicesService = defineService("devices", {
     tool: {
       title: "See a device's screen",
       description:
-        "Answers a running device's screen as an image. Use it to see how something looks; matter_devices_use's diffs and checks tell what's on screen for less.",
+        "Answers a running device's screen as an image, at the scale it says. Use it to see how something looks; matter_devices_use's diffs and checks tell what's on screen for less.",
       read: true,
     },
   },

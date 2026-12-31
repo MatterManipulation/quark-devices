@@ -15,13 +15,17 @@ const exited = (code: number) => ({ kind: "exited" as const, code });
 const noInput = () => Effect.die(new Error("Devices' test programs don't read stdin."));
 
 /** A program that printed `said` and ended with `code`. */
-export const ended = (said: { stdout?: string; stderr?: string; code?: number } = {}): Command => ({
+export const ended = (
+  said: { stdout?: string | Uint8Array; stderr?: string; code?: number } = {},
+): Command => ({
   // A stand-in has no process of its own: any number does.
   pid: 0,
   write: noInput,
   end: Effect.void,
   stop: Effect.void,
-  stdout: Stream.make(encoder.encode(said.stdout ?? "")),
+  stdout: Stream.make(
+    typeof said.stdout === "object" ? said.stdout : encoder.encode(said.stdout ?? ""),
+  ),
   stderr: Stream.make(encoder.encode(said.stderr ?? "")),
   exited: Effect.succeed(exited(said.code ?? 0)),
 });

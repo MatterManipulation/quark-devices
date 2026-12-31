@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is as large as its model looks at, at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
+
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
 - A device's screen shows on your other computers: Devices' window there shows it live and takes your taps and every toolbar button, carried by Matter inside your own network, an Android screen at 2.5 Mbit/s while only other computers show it. Where it can't, its place says why, with **Try again**. Agents there that may see Matter's windows see it in their pictures. A phone still shows where the screen is.
