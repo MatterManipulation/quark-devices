@@ -229,6 +229,12 @@ const installOne = Effect.fn(function* (
 /** How long a connection that broke once bytes had come waits before it is
  * taken up again, each time in one download. */
 const RECONNECT_WAITS_MS = [1000, 2000, 4000, 8000, 16_000];
+/** The connection held but went silent, for the five minutes `fetch` waits: a
+ * reconnect would wait them again. */
+const wentSilent = (failed: DownloadFailed) => {
+  const { code } = ((failed.cause as Error)?.cause ?? {}) as NodeJS.ErrnoException;
+  return code === "UND_ERR_BODY_TIMEOUT" || code === "UND_ERR_HEADERS_TIMEOUT";
+};
 
 /** Downloads `archive` to `path`, going on from what's there. Where that makes
  * the whole wrong, all of it is downloaded again, once. */
@@ -249,8 +255,8 @@ const download = Effect.fn(function* (
     const tried = yield* Effect.result(downloadFrom(part, archive, path, arrived));
     if (Result.isSuccess(tried)) return;
     if (part > 0 && tried.failure instanceof DownloadMismatch) break;
-    if (!came || !(tried.failure instanceof DownloadFailed) || wait === undefined)
-      return yield* tried.failure;
+    const broke = came && tried.failure instanceof DownloadFailed && !wentSilent(tried.failure);
+    if (!broke || wait === undefined) return yield* tried.failure;
     yield* Effect.sleep(wait);
   }
   yield* downloadFrom(0, archive, path, report);

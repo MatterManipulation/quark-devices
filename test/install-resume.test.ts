@@ -122,6 +122,21 @@ it("fails at once when no byte came, keeping an earlier part", async () => {
   expect((await disk.stat(part)).size).toBe(HALF);
 });
 
+it("fails once, keeping what came, when the connection goes silent for fetch's five minutes", async () => {
+  const silent = Object.assign(new Error("Body Timeout Error"), { code: "UND_ERR_BODY_TIMEOUT" });
+  const body = new ReadableStream<Uint8Array>({
+    start: (stream) => stream.enqueue(BYTES.subarray(0, HALF)),
+    pull: async (stream) => {
+      await vi.waitFor(async () => expect((await disk.stat(part)).size).toBe(HALF));
+      stream.error(new TypeError("terminated", { cause: silent }));
+    },
+  });
+  const fetching = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(body));
+  await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
+  expect(fetching).toHaveBeenCalledOnce();
+  expect((await disk.stat(part)).size).toBe(HALF);
+});
+
 it("Cancel ends the wait for a reconnect and keeps what came", async () => {
   const stop = new AbortController();
   answer = (response, from) => {
