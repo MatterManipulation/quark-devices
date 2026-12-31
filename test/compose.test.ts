@@ -261,7 +261,8 @@ test("an Android phone picks the log lines asked for, and only those cross adb",
   };
   const logcat = "set -o pipefail; logcat -d -v threadtime -v epoch";
   const done = "&& echo 'end of log'";
-  const found = (find: string) => `{ grep ${find} || [ $? -eq 1 ]; }`;
+  // Android 7 to 10 have another program as `grep`, whose -i misses "x MANAGER" for "manager".
+  const found = (find: string) => `{ toybox grep ${find} || [ $? -eq 1 ]; }`;
   const errors = found("-aF -e ' E ' -e ' F '");
   expect(dump(null)).toBe(`${logcat} -t 100 ${done}`);
   expect(dump(null, { search: "  ", errors: false })).toBe(dump(null));

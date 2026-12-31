@@ -315,8 +315,9 @@ function logcatDump(scope: LogScope, keep: number, filter: LogFilter): string {
     ...(filter.errors ? ["-aF -e ' E ' -e ' F '"] : []),
     ...(part.length >= PART_MIN ? [`-aiF -e ${shellQuote(part)}`] : []),
   ];
-  // grep exits 1 when nothing matches, which is no failure.
-  return [logcat, ...finds.map((find) => `{ grep ${find} || [ $? -eq 1 ]; }`)].join(" | ");
+  // toybox's grep, as `grep` is another on Android 7 to 10, whose -i passes over
+  // matches in upper case. It exits 1 when nothing matches, which is no failure.
+  return [logcat, ...finds.map((find) => `{ toybox grep ${find} || [ $? -eq 1 ]; }`)].join(" | ");
 }
 
 /** The phone's last line once the whole answer is out: adb exits 0 when its
