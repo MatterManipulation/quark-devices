@@ -163,8 +163,10 @@ it.effect(
       expect(yield* say.logs({ id })).toBeUndefined();
       expect(yield* say.copy({ id, path: "/private/secret.txt" })).toBeUndefined();
       expect(yield* say.resize({ id, size: 320 })).toBeUndefined();
-      for (const args of [["--password=secret"], ["Two words", "secret"], [""], []])
+      for (const args of [["--password=secret"], ["Two words", "secret"], [""], []]) {
         expect(yield* say.use({ id: pixel, args })).toBeUndefined();
+        expect(yield* say.page({ id: pixel, app: "com.example.app", args })).toBeUndefined();
+      }
       expect(yield* r.snapshot).toEqual(before);
     }),
 );
@@ -189,7 +191,11 @@ it.effect("commands that bypass device pins never name the requested device", ()
             : args,
       });
       expect(yield* say.use({ id: pixel, args })).toBeUndefined();
+      expect(yield* say.page({ id: pixel, app: "com.example.app", args })).toBeUndefined();
     }
+    expect(
+      yield* say.page({ id: pixel, app: "com.example.app", args: ["press", "label=Private"] }),
+    ).toBe("Run press and read the web page of com.example.app on Pixel 9 (Android)");
     expect(yield* say.page({ id: pixel, app: "com.example.app" })).toBe(
       "Read the web page of com.example.app on Pixel 9 (Android)",
     );

@@ -196,6 +196,140 @@ it.effect("watches for the seconds asked, then answers what came in them", () =>
   }),
 );
 
+/** A page that says nothing until the test sends its events, and whether it's watched. */
+const quietPage = (more: Partial<DevtoolsWorld> = {}) => {
+  let send: (message: unknown) => void = () => {};
+  const devtools = devtoolsServer({
+    version: recorded.version,
+    list: recorded.list,
+    answer: ({ id, method }, say) => {
+      say({ id, result: {} });
+      if (method === "Network.enable") send = say;
+    },
+    ...more,
+  });
+  const event = (method: string, params: unknown) => send({ method, params });
+  const watched = () => devtools.questions.some(({ method }) => method === "Network.enable");
+  return { devtools, event, watched };
+};
+/** Time for what a socket holds to be read. */
+const flushed = Effect.promise(
+  () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve))),
+);
+const pressing = { id: PHONE, app: APP, args: ["press", "@e8", "--settle"] };
+
+it.effect("a command given with it runs once the page is watched, and ends the watch early", () =>
+  Effect.gen(function* () {
+    const { devtools, event, watched } = quietPage();
+    const { quark, commands, started } = yield* phone(devtools);
+    const reading = yield* Effect.forkScoped(
+      quark.agent.call(Devices.page, { ...pressing, seconds: 10 }),
+    );
+    const press = yield* Queue.take(commands);
+    expect(watched()).toBe(true);
+    event("Network.requestWillBeSent", {
+      requestId: "1",
+      timestamp: 1,
+      type: "Fetch",
+      request: { method: "GET", url: "http://localhost:47420/api/rates" },
+    });
+    yield* press.print("Tapped @e8\n");
+    yield* press.exit(0);
+    yield* flushed;
+    // Not while the request waits for its answer.
+    for (let at = 0; at < 4; at += 1) yield* Effect.andThen(TestClock.adjust("1 second"), flushed);
+    expect(reading.pollUnsafe()).toBeUndefined();
+    event("Network.responseReceived", {
+      requestId: "1",
+      timestamp: 1.25,
+      response: { status: 404 },
+    });
+    yield* flushed;
+    for (let at = 0; at < 2; at += 1) yield* Effect.andThen(TestClock.adjust("1 second"), flushed);
+    const lines = (yield* Fiber.join(reading)).split("\n");
+    expect(lines[0]).toBe("Tapped @e8");
+    expect(lines[1]).toContain(`${APP} shows`);
+    expect(lines).toContain("Requests in the 6 s watched (1):");
+    expect(lines).toContain("GET http://localhost:47420/api/rates 404 0 B 250 ms fetch");
+    const ran = (yield* started).filter(({ args }) => args[0]?.endsWith("agent-device.mjs"));
+    expect(ran).toHaveLength(1);
+    expect(ran[0]?.args).toEqual(expect.arrayContaining(["press", "@e8", "--serial", PHONE]));
+  }),
+);
+
+it.effect("what the command said is answered whatever becomes of it or the page", () =>
+  Effect.gen(function* () {
+    // Each closes the page's socket as it runs, as an app does whose page goes.
+    const closing = Effect.fn(function* (
+      left: { list?: unknown; ps?: string },
+      seconds: number,
+      code = 0,
+    ) {
+      let gone = false;
+      const { devtools } = quietPage({
+        http: (request, response) => {
+          if (!gone || !left.list || request.url !== "/json/list") return false;
+          return !!response.end(JSON.stringify(left.list));
+        },
+      });
+      const { quark, commands } = yield* phone(devtools, {
+        get ps() {
+          return (gone && left.ps) || PS;
+        },
+      });
+      const reading = yield* Effect.forkScoped(
+        quark.agent.call(Devices.page, { ...pressing, seconds }),
+      );
+      const command = yield* Queue.take(commands);
+      gone = true;
+      for (const { stream } of devtools.opened) stream.destroy();
+      yield* flushed;
+      yield* command.print("What it said.\n");
+      yield* command.exit(code);
+      return yield* Fiber.join(reading);
+    });
+    for (const seconds of [0, 3]) {
+      expect(yield* closing({ ps: "  PID   UID NAME\n" }, seconds)).toBe(
+        `What it said.\n${APP} isn't running.`,
+      );
+      // One that failed did something all the same.
+      expect(yield* closing({ list: [] }, seconds, 1)).toBe(
+        `What it said.\n${APP} shows no web page on the screen.`,
+      );
+    }
+    // Its page is still there, or another came: it isn't said to show none.
+    expect(yield* closing({}, 3)).toBe("What it said.\nThe app's web page couldn't be read.");
+    const moved = [{ ...recorded.list[0], id: "OTHER" }];
+    expect(yield* closing({ list: moved }, 3)).toBe(
+      "What it said.\nThe app's web page couldn't be read.",
+    );
+    // With no command, nothing explains a page that went away.
+    const alone = quietPage();
+    let running = true;
+    const { quark } = yield* phone(alone.devtools, {
+      get ps() {
+        return running ? PS : "";
+      },
+    });
+    const reading = yield* Effect.forkScoped(Effect.flip(read(quark, 3)));
+    while (!alone.watched()) yield* flushed;
+    yield* flushed;
+    running = false;
+    for (const { stream } of alone.devtools.opened) stream.destroy();
+    expect((yield* Fiber.join(reading))._tag).toBe("PAGE_UNREADABLE");
+    // Refused as it is alone, and none runs where there is no page to watch.
+    const other = yield* phone(quietPage().devtools);
+    expect(
+      yield* Effect.flip(other.quark.agent.call(Devices.page, { ...pressing, args: ["shutdown"] })),
+    ).toMatchObject({ _tag: "COMMAND_REFUSED" });
+    const none = yield* phone(listing([]));
+    expect(yield* Effect.flip(none.quark.agent.call(Devices.page, pressing))).toMatchObject({
+      _tag: "PAGE_NOT_VISIBLE",
+    });
+    expect(yield* Queue.size(none.commands)).toBe(0);
+  }),
+);
+
 it.effect("an app is read only by its own name, user and socket", () =>
   Effect.gen(function* () {
     // A process may take any name: the app's user tells its own.

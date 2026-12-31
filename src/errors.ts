@@ -356,6 +356,8 @@ export const pageErrors = [
   ...onDeviceErrors,
   PersonTookOver,
   PersonUsing,
+  CommandRefused,
+  DaemonFailed,
   AppNotFound,
   PageNotAndroid,
   AppNotRunning,
