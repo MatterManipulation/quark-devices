@@ -9,7 +9,7 @@ import * as Queue from "effect/Queue";
 import { ADB_PROTOCOL } from "../src/android/link.js";
 import { NAME_TAKEN } from "../src/device-actions.js";
 import { devicesService as Devices } from "../src/service.js";
-import { frame, LINUX, MAC, named, startDevices } from "./harness.js";
+import { agentDevice, frame, LINUX, MAC, named, startDevices } from "./harness.js";
 import { ended, type Running, running, type Started } from "./programs.js";
 
 const PHONE = "R3CN90TEST1";
@@ -114,6 +114,76 @@ it.effect(
         (yield* Effect.flip(quark.agent.call(Devices.use, { id: PHONE, args: ["shutdown"] })))._tag,
       ).toBe("COMMAND_REFUSED");
     }),
+);
+
+it.effect("a batch's answer ends with the screen it left, also when a step failed", () =>
+  Effect.gen(function* () {
+    const commands = yield* Queue.unbounded<Running>();
+    const stand = agentDevice(commands);
+    const { quark, started } = yield* withPhone(
+      (each) => stand(each) ?? (named(each, "adb") ? ended() : undefined),
+    );
+    /** What a batch of `steps` answers, and the commands run for it, each saying
+     * and ending as `programs` has it. */
+    const batch = (steps: readonly unknown[], programs: readonly (readonly [string, number])[]) =>
+      Effect.gen(function* () {
+        const before = (yield* started).length;
+        const calling = yield* Effect.forkScoped(
+          Effect.match(
+            quark.agent.call(Devices.use, {
+              id: PHONE,
+              args: ["batch", "--steps", JSON.stringify(steps)],
+            }),
+            {
+              onSuccess: (said) => ({ said, failed: false }),
+              onFailure: (error) => ({ said: "output" in error ? error.output : "", failed: true }),
+            },
+          ),
+        );
+        for (const [says, code] of programs) {
+          const program = yield* Queue.take(commands);
+          yield* program.print(says);
+          yield* program.exit(code);
+        }
+        const answer = yield* Fiber.join(calling);
+        const ran = (yield* started)
+          .slice(before)
+          .filter(({ args }) => args[0]?.endsWith("agent-device.mjs"));
+        for (const { args } of ran)
+          expect(args).toEqual(expect.arrayContaining(["--serial", PHONE]));
+        return { ...answer, ran: ran.map(({ args }) => args.slice(1, 4).join(" ")) };
+      });
+    const press = { command: "press", input: { selector: "label=Save" } };
+    const settled = { command: "press", input: { selector: "label=Save", settle: true } };
+    const [batched, read] = [expect.stringMatching(/^batch/), "snapshot -i --force-full"];
+    const screen = ['@e1 [button] "Done"\n', 0] as const;
+    expect(yield* batch([press, settled], [["1. OK\n2. OK\n", 0], screen])).toEqual({
+      said: '1. OK\n2. OK\nThe screen now:\n@e1 [button] "Done"\n',
+      failed: false,
+      ran: [batched, read],
+    });
+    // One whose last step didn't wait is waited for, and says so if it never was still.
+    expect(yield* batch([settled, press], [["OK\n", 0], ["Done", 0], screen])).toEqual({
+      said: 'OK\nThe screen now:\n@e1 [button] "Done"\n',
+      failed: false,
+      ran: [batched, "wait stable 500", read],
+    });
+    expect((yield* batch([press], [["OK\n", 0], ["no", 1], screen])).said).toBe(
+      'OK\nThe screen, still changing:\n@e1 [button] "Done"\n',
+    );
+    expect(yield* batch([press, settled], [["step 2 failed\n", 1], ["", 0], screen])).toEqual({
+      said: 'step 2 failed\nThe screen now:\n@e1 [button] "Done"\n',
+      failed: true,
+      ran: [batched, "wait stable 500", read],
+    });
+    // Nothing is read of a closed app, nor is an uninstalled helper put back.
+    for (const command of ["close", "uninstall"])
+      expect(yield* batch([press, { command }], [["OK\n", 0]])).toEqual({
+        said: "OK\n",
+        failed: false,
+        ran: [batched],
+      });
+  }),
 );
 
 it.effect(

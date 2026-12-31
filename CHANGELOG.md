@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A batch's answer ends with the screen it left, also when a step failed, so an agent needn't ask for it. An error agent-device prints twice is answered once.
+
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
 - A device's screen shows on your other computers: Devices' window there shows it live and takes your taps and every toolbar button, carried by Matter inside your own network, an Android screen at 2.5 Mbit/s while only other computers show it. Where it can't, its place says why, with **Try again**. Agents there that may see Matter's windows see it in their pictures. A phone still shows where the screen is.
