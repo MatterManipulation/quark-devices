@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reading an Android device's log no longer copies all of it over adb (54 MB on one phone). The whole device's newest lines come in under a second, and over Wi-Fi errors and most searches come far sooner. A read cut off by a lost connection fails, instead of passing for the whole log.
+
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
 - A device's screen shows on your other computers: Devices' window there shows it live and takes your taps and every toolbar button, carried by Matter inside your own network, an Android screen at 2.5 Mbit/s while only other computers show it. Where it can't, its place says why, with **Try again**. Agents there that may see Matter's windows see it in their pictures. A phone still shows where the screen is.

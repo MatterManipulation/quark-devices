@@ -17,6 +17,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
   appInfoCommand,
+  LOGCAT_END,
   type LogScope,
   logDumpCommand,
   logStreamCommand,
@@ -53,13 +54,18 @@ const PUBLISH = "250 millis";
 /** One read answers at most this many lines; the window reads on until it's caught up. */
 const READ_MAX = 500;
 
-const parsed = (command: Command, screen: Screen) =>
-  command.stdout.pipe(
+const parsed = (command: Command, screen: Screen, hear = (_text: string) => {}) => {
+  const parse = screen.platform === "android" ? parseLogcat : parseIosLog;
+  return command.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
-    Stream.map(screen.platform === "android" ? parseLogcat : parseIosLog),
+    Stream.map((text) => {
+      hear(text);
+      return parse(text);
+    }),
     Stream.filter((line): line is LogLine => line !== undefined),
   );
+};
 
 /** A finished program's log: its last `keep` lines that pass `filter`, parsed as
  * they arrive, so a search reaches the whole log and not just what's kept. A
@@ -71,9 +77,13 @@ export const readLog = Effect.fn(function* (
   filter: LogFilter = {},
 ) {
   yield* Effect.ignore(command.end);
+  let last = "";
+  const hear = (text: string) => {
+    last = text;
+  };
   const [lines, said, exit] = yield* Effect.all(
     [
-      parsed(command, screen).pipe(
+      parsed(command, screen, hear).pipe(
         Stream.filter((line) => logMatches(line, filter)),
         Stream.runFold(
           () => [] as LogLine[],
@@ -89,7 +99,8 @@ export const readLog = Effect.fn(function* (
     ],
     { concurrency: 3 },
   );
-  if (exit.kind !== "exited" || exit.code !== 0)
+  const whole = screen.platform !== "android" || last === LOGCAT_END;
+  if (exit.kind !== "exited" || exit.code !== 0 || !whole)
     return yield* new LogUnreadable({ said: said.slice(0, 2000) });
   return lines.slice(-keep);
 });
@@ -160,7 +171,7 @@ function make() {
     });
     const dump = (screen: Screen, scope: LogScope, keep: number, filter?: LogFilter) =>
       Effect.scoped(
-        Effect.flatMap(roster.command(logDumpCommand(screen, scope)), (command) =>
+        Effect.flatMap(roster.command(logDumpCommand(screen, scope, keep, filter)), (command) =>
           readLog(command, screen, keep, filter),
         ),
       );

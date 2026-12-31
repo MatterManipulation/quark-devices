@@ -24,6 +24,7 @@ import {
   shellQuote,
 } from "../src/device-actions.js";
 import { composeDevices, emulatorId, sessionOf } from "../src/devices.js";
+import type { LogFilter } from "../src/log-lines.js";
 
 const PHONE = { serial: "R3CN90TEST1", state: "ready", model: "SM S911B" } as const;
 
@@ -248,14 +249,43 @@ test("a device's log narrows to an app by its user ID on Android, its process on
   ]);
   expect(logStreamCommand(IOS, null).args).not.toContain("--predicate");
   // A read of the whole simulator reaches back less: it logs a great deal.
-  expect(logDumpCommand(IOS, null).args).toContain("1m");
-  expect(logDumpCommand(IOS, { process: "App" }).args).toContain("5m");
-  // Android counts back the whole device's lines before an app's are picked out,
-  // which left almost nothing of the app: it reads what the log holds.
-  expect(logDumpCommand(ANDROID, { uid: "1" }).args).not.toContain("-t");
-  expect(logDumpCommand(ANDROID, { uid: "1" }).args).toEqual(
-    expect.arrayContaining(["logcat", "-d", "--uid=1"]),
+  expect(logDumpCommand(IOS, null, 100).args).toContain("1m");
+  expect(logDumpCommand(IOS, { process: "App" }, 100).args).toContain("5m");
+});
+
+test("an Android phone picks the log lines asked for, and only those cross adb", () => {
+  const dump = (scope: { uid: string } | null, filter?: LogFilter) => {
+    const [shell, line] = logDumpCommand(ANDROID, scope, 100, filter).args.slice(2);
+    expect(shell).toBe("shell");
+    return line;
+  };
+  const logcat = "set -o pipefail; logcat -d -v threadtime -v epoch";
+  const done = "&& echo 'end of log'";
+  const found = (find: string) => `{ grep ${find} || [ $? -eq 1 ]; }`;
+  const errors = found("-aF -e ' E ' -e ' F '");
+  expect(dump(null)).toBe(`${logcat} -t 100 ${done}`);
+  expect(dump(null, { search: "  ", errors: false })).toBe(dump(null));
+  // logcat's own count is of the whole device's lines, before any are picked out.
+  expect(dump({ uid: "1" })).toBe(`${logcat} --uid=1 | tail -n 110 ${done}`);
+  // What the phone finds on the phone may be more than what matches, so it isn't cut there.
+  expect(dump(null, { errors: true })).toBe(`${logcat} | ${errors} ${done}`);
+  expect(dump({ uid: "1" }, { errors: true, search: " It's $(HOT); " })).toBe(
+    `${logcat} --uid=1 | ${errors} | ${found("-aiF -e 't'\\''s $(hot);'")} ${done}`,
   );
+  // Too little to look for there: every line crosses, and is matched here.
+  for (const search of ["Kiki", "on"]) expect(dump(null, { search })).toBe(`${logcat} ${done}`);
+});
+
+test("the phone's search finds every line that matches, whatever letters lower to ASCII", () => {
+  const sought = (search: string) =>
+    /grep -aiF -e '(.*)' /.exec(
+      logDumpCommand(ANDROID, null, 1, { search }).args.at(-1) ?? "",
+    )?.[1];
+  expect(sought("ActivityTaskManager")).toBe("manager");
+  expect(sought("größer Fehler")).toBe("er fehler");
+  for (let code = 0x80; code <= 0x10ffff; code += 1)
+    for (const letter of String.fromCodePoint(code).toLowerCase())
+      if (letter < "\x80") expect(sought(`abc${letter}def`)).toBe("abc");
 });
 
 test("an app's scope comes from what the device prints, for exactly that app", () => {
