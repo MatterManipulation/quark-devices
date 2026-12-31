@@ -277,10 +277,12 @@ function brings(response: Response, part: number, { size }: Archive): "rest" | "
     const rest = new RegExp(`^bytes ${part}-\\d+/(${size}|\\*)$`);
     return part > 0 && rest.test(said("content-range")) ? "rest" : undefined;
   }
+  // Google compresses some archives, and the length it says is then not the pinned one.
+  const length = said("content-encoding") ? "" : said("content-length");
   const whole =
     response.ok &&
     !said("content-type").startsWith("text/html") &&
-    ["", `${size}`].includes(said("content-length"));
+    ["", `${size}`].includes(length);
   return whole ? "whole" : undefined;
 }
 
@@ -297,10 +299,7 @@ const downloadFrom = Effect.fn(function* (
     });
   if (part >= archive.size)
     return hash.digest("hex") === archive.sha1 ? undefined : yield* mismatch(archive);
-  // Google compresses some archives where it may, and `fetch` lets it for a whole
-  // one: the length it says would then not be the pinned one.
-  const headers: HeadersInit =
-    part > 0 ? { range: `bytes=${part}-` } : { "accept-encoding": "identity" };
+  const headers = part > 0 ? { range: `bytes=${part}-` } : undefined;
   const response = yield* transfer(archive, "download", (signal) =>
     fetch(archive.url, { signal, headers }),
   );

@@ -6,6 +6,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 import { TestClock } from "effect/testing";
@@ -25,8 +26,6 @@ let archive: Archive;
 let part: string;
 /** What each request asked for: the first byte it wants, 0 for the whole. */
 let asked: number[];
-/** The encodings each request accepts. */
-let encodings: unknown[];
 /** What the installer wrote to the Log. */
 let logged: string[];
 /** How the server answers a request for the bytes from `from` on. */
@@ -51,11 +50,9 @@ const send = (response: ServerResponse, from: number, to = BYTES.length, body = 
 beforeEach(async () => {
   sdk = await disk.mkdtemp(join(tmpdir(), "devices-resume-"));
   asked = [];
-  encodings = [];
   logged = [];
   answer = send;
   server = createServer((request, response) => {
-    encodings.push(request.headers["accept-encoding"]);
     const from = Number(/^bytes=(\d+)-$/.exec(request.headers.range ?? "")?.[1] ?? 0);
     asked.push(from);
     answer(response, from);
@@ -112,8 +109,6 @@ it("goes on by itself from where the connection broke", async () => {
   answer = (response, from) => send(response, from, asked.length === 1 ? HALF : BYTES.length);
   await run();
   expect(asked).toEqual([0, HALF]);
-  // Google compresses some archives where it may: their length is then another.
-  expect(encodings).toEqual(["identity", "identity"]);
   expect(logged).toEqual([
     expect.stringMatching(/^The download of the Android emulator broke off at .+: on again in 1 s/),
   ]);
@@ -169,6 +164,30 @@ it.each([
   whole = (response) => send(response, 0);
   await run();
   expect(asked).toEqual([HALF, 0, HALF, 0]);
+  await expectInstalled();
+});
+
+it("takes an archive Google or a proxy compressed, and goes on where that broke", async () => {
+  const packed = gzipSync(BYTES);
+  let breaks = true;
+  answer = (response, from) => {
+    if (from) return send(response, from);
+    response.writeHead(200, { "content-encoding": "gzip", "content-length": packed.length });
+    if (!breaks) return void response.end(packed);
+    response.write(packed.subarray(0, packed.length / 2), () => {
+      void vi
+        .waitFor(async () => expect((await disk.stat(part)).size).toBeGreaterThan(0))
+        .finally(() => response.destroy());
+    });
+  };
+  await run();
+  expect(asked).toEqual([0, expect.any(Number)]);
+  expect(asked[1]).toBeGreaterThan(0);
+  await expectInstalled();
+  await disk.rm(join(sdk, "emulator"), { recursive: true });
+  breaks = false;
+  await run();
+  expect(asked.slice(2)).toEqual([0]);
   await expectInstalled();
 });
 
