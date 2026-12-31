@@ -31,12 +31,13 @@ const is = (wanted: string) => (state: DevicesState) => emulator(state)?.state =
  * each emulator, each boot wait and adb's tracker are handed to the test, and
  * with `holdQuits` each request that an emulator quit, which runs until the test
  * ends it (otherwise it answers at once). */
-const computer = ({ accel = 0, holdQuits = false } = {}) =>
+const computer = ({ accel = 0, holdQuits = false, holdSyncs = false } = {}) =>
   Effect.gen(function* () {
     const emulators = yield* Queue.unbounded<Running & { serial: string }>();
     const boots = yield* Queue.unbounded<Running>();
     const trackers = yield* Queue.unbounded<Running>();
     const quits = yield* Queue.unbounded<Running>();
+    const syncs = yield* Queue.unbounded<Running>();
     const hand = <A extends Running>(to: Queue.Queue<A>, more: (program: Running) => A) =>
       Effect.flatMap(running, (program) =>
         Effect.andThen(Queue.offer(to, more(program)), program.command),
@@ -56,10 +57,11 @@ const computer = ({ accel = 0, holdQuits = false } = {}) =>
         if (started.args.includes("wait-for-device")) return hand(boots, (program) => program);
         if (holdQuits && started.args.join(" ").endsWith("emu kill"))
           return hand(quits, (program) => program);
+        if (holdSyncs && started.args.at(-1) === "sync") return hand(syncs, (program) => program);
         return ended();
       },
     };
-    return { world, emulators, boots, trackers, quits };
+    return { world, emulators, boots, trackers, quits, syncs };
   });
 
 it.effect(
@@ -508,9 +510,12 @@ it.effect(
 );
 
 /** An emulator Devices started, booted and listed: ready. */
-const readyEmulator = (holdQuits = true) =>
+const readyEmulator = (holdQuits = true, holdSyncs = false) =>
   Effect.gen(function* () {
-    const { world, emulators, boots, trackers, quits } = yield* computer({ holdQuits });
+    const { world, emulators, boots, trackers, quits, syncs } = yield* computer({
+      holdQuits,
+      holdSyncs,
+    });
     const { quark, started } = yield* startDevices(world, { permissions: { use: true } });
     const tracker = yield* Queue.take(trackers);
     const starting = yield* Effect.forkScoped(quark.agent.call(Devices.start, { id: ID }));
@@ -518,8 +523,36 @@ const readyEmulator = (holdQuits = true) =>
     yield* tracker.print(frame(`${own.serial}\tdevice model:sdk_gphone64`));
     yield* (yield* Queue.take(boots)).exit(0);
     yield* Fiber.join(starting);
-    return { quark, started, own, emulators, boots, tracker, quits };
+    return { quark, started, own, emulators, boots, tracker, quits, syncs };
   });
+
+it.effect("a Stop has Android write out its files before the emulator quits", () =>
+  Effect.gen(function* () {
+    const { quark, started, own, quits, syncs } = yield* readyEmulator(true, true);
+    yield* Effect.forkScoped(quark.call(Devices.power, { id: ID, on: false }));
+    const sync = yield* Queue.take(syncs);
+    const asked = Effect.map(started, (all) =>
+      all.map((each) => each.args.join(" ")).filter((args) => /sync$|emu kill$/.test(args)),
+    );
+    expect(yield* asked).toEqual([expect.stringMatching(`-s ${own.serial} shell sync$`)]);
+    yield* sync.exit(0);
+    yield* Queue.take(quits);
+    expect(yield* asked).toHaveLength(2);
+  }),
+);
+
+it.effect("an Android that doesn't answer is stopped all the same", () =>
+  Effect.gen(function* () {
+    const { quark, own, quits, syncs } = yield* readyEmulator(true, true);
+    const stopping = yield* Effect.forkScoped(quark.call(Devices.power, { id: ID, on: false }));
+    yield* Queue.take(syncs);
+    yield* TestClock.adjust("10 seconds");
+    yield* Queue.take(quits);
+    yield* TestClock.adjust("15 seconds");
+    yield* Fiber.join(stopping);
+    expect(yield* own.ended).toBe(true);
+  }),
+);
 
 it.effect("a second Stop sends no second quit, which could reach the emulator started next", () =>
   Effect.gen(function* () {

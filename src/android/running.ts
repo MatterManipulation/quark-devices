@@ -22,6 +22,8 @@ import { Adb } from "./link.js";
 
 /** How long an emulator may take to boot before its start counts as failed. */
 const BOOT = "5 minutes";
+/** How long Android gets to write what it holds to its disk before a Stop. */
+const WRITE_OUT = "10 seconds";
 /** How long one asked to quit gets before Matter ends it. */
 const QUIT = "15 seconds";
 
@@ -46,8 +48,8 @@ export class Emulators extends Context.Service<
     readonly changes: Stream.Stream<ReadonlyMap<string, RunningEmulator>>;
     /** Starts profile `avd`'s emulator unless it runs, and waits until it has booted. */
     readonly start: (avd: string) => Effect.Effect<void, NoPort | BootFailure>;
-    /** Asks it to quit, which saves what it holds, then ends it. The roster
-     * runs one at a time for an emulator, to its end. */
+    /** Has Android write out what it holds, asks the emulator to quit, then ends
+     * it. The roster runs one at a time for an emulator, to its end. */
     readonly stop: (avd: string) => Effect.Effect<void>;
   }
 >()("@matter/devices/Emulators") {
@@ -128,6 +130,12 @@ function make() {
           ),
         );
       });
+    /** Quitting ends the machine at once: a file saved seconds before is empty
+     * at the next start, unless Android wrote it out first. */
+    const writeOut = (emulator: Held) =>
+      adb
+        .run(["-s", serialOf(emulator.port), "shell", "sync"])
+        .pipe(Effect.timeout(WRITE_OUT), Effect.ignore);
     /** Asks it to quit and gives it time, then ends it. */
     const quit = (avd: string, emulator: Held) =>
       adb
@@ -188,6 +196,7 @@ function make() {
         const emulator = (yield* SubscriptionRef.get(held)).get(avd);
         if (!emulator) return;
         yield* phase(avd, emulator, "stopping");
+        if (emulator.phase === "ready") yield* writeOut(emulator);
         yield* quit(avd, emulator);
       }),
     });
