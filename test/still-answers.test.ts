@@ -1,7 +1,9 @@
 // A shown Android screen's questions: answered as before while a look at the
 // phone sees nothing changed, and asked of the hub as soon as something has.
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
 import { lookCommand, seenIn, stillAnswers } from "../src/still-answers.js";
 
@@ -20,12 +22,16 @@ const shown = () => {
     app: "com.one",
     whole: true,
     looks: 0,
+    /** Holds a look until it's let go. */
+    slow: undefined as Deferred.Deferred<void> | undefined,
     hub: [] as string[],
   };
-  const { ask, changed, carried } = stillAnswers(() =>
-    Effect.sync(() => {
+  const { ask, forget, carried } = stillAnswers(() =>
+    Effect.gen(function* () {
       phone.looks++;
-      return phone.look;
+      const { look, slow } = phone;
+      if (slow) yield* Deferred.await(slow);
+      return look;
     }),
   );
   const said = (path: string) =>
@@ -59,16 +65,16 @@ const shown = () => {
     phone.hub = [];
     return counted;
   };
-  return { phone, ask, changed, carried, hear, watch, count };
+  return { phone, ask, forget, carried, hear, watch, count };
 };
 
-it.effect("a still minute is twelve looks, and the hub is asked for nothing", () =>
+it.effect("a still minute is twelve looks, and the hub is asked for each answer once", () =>
   Effect.gen(function* () {
     const { phone, hear, watch, count } = shown();
     yield* watch(10);
     count();
     yield* watch(60);
-    expect(count()).toEqual({ looks: 12, hub: 0 });
+    expect(count()).toEqual({ looks: 12, hub: 2 });
     expect(yield* hear(POSE)).toEqual({ status: "streaming", pose: "portrait" });
     expect((yield* hear(FRONT)).app.packageName).toBe("com.one");
     expect(phone.hub).toEqual([]);
@@ -87,9 +93,9 @@ it.effect("another app in front is said as it's next asked for", () =>
 
 it.effect("once the screen turned, every pose is the hub's until it has settled", () =>
   Effect.gen(function* () {
-    const { phone, changed, hear, watch } = shown();
+    const { phone, forget, hear, watch } = shown();
     yield* watch(10);
-    changed(PHONE);
+    forget(PHONE);
     yield* hear(FRONT);
     // A slow phone: the hub says the pose from before the turn first.
     expect((yield* hear(POSE)).pose).toBe("portrait");
@@ -108,8 +114,8 @@ it.effect(
       const { phone, carried, hear, watch, count } = shown();
       yield* watch(10);
       count();
-      // A still screen's trickle asks for no look.
-      carried(PHONE, 34_000);
+      // What a still home screen sends between two polls asks for no look.
+      carried(PHONE, 250_000);
       yield* hear(POSE);
       expect(count()).toEqual({ looks: 0, hub: 0 });
       phone.look = window("com.one", 2);
@@ -134,11 +140,11 @@ it.effect(
 
 it.effect("an answer from before a change isn't kept", () =>
   Effect.gen(function* () {
-    const { ask, changed, hear, watch, count } = shown();
+    const { ask, forget, hear, watch, count } = shown();
     yield* watch(3);
     yield* TestClock.adjust("1 second");
     const slow = yield* ask(PHONE, POSE);
-    changed(PHONE);
+    forget(PHONE);
     yield* hear(FRONT);
     if (slow && "keep" in slow)
       slow.keep({
@@ -163,7 +169,7 @@ it.effect("a look that fails or can't tell leaves every question to the hub", ()
   }),
 );
 
-it.effect("nothing is said again without a look, for two minutes, or with a part missing", () =>
+it.effect("nothing is said again without a look, for over a minute, or with a part missing", () =>
   Effect.gen(function* () {
     const { phone, hear, watch, count } = shown();
     yield* watch(10);
@@ -171,7 +177,7 @@ it.effect("nothing is said again without a look, for two minutes, or with a part
     count();
     yield* hear(POSE);
     expect(count().hub).toBe(1);
-    yield* watch(130);
+    yield* watch(65);
     // Each was asked for once more, not once a poll.
     const { hub } = count();
     expect(hub).toBeGreaterThanOrEqual(2);
@@ -181,7 +187,7 @@ it.effect("nothing is said again without a look, for two minutes, or with a part
     yield* watch(10);
     count();
     yield* watch(60);
-    expect(count().hub).toBe(12);
+    expect(phone.hub.filter((path) => path === FRONT)).toHaveLength(12);
   }),
 );
 
@@ -196,10 +202,77 @@ it.effect("each phone has its own answers, and other questions are the hub's", (
   }),
 );
 
+it.effect("a turn, Rotate or a stream's end wins over a look under way", () =>
+  Effect.gen(function* () {
+    const { phone, forget, hear, watch, count } = shown();
+    yield* watch(10);
+    const slow = yield* Deferred.make<void>();
+    phone.slow = slow;
+    const looking = yield* Effect.forkChild(hear(FRONT));
+    yield* TestClock.adjust("1500 millis");
+    forget(PHONE);
+    phone.slow = undefined;
+    yield* Deferred.succeed(slow, undefined);
+    yield* Fiber.join(looking);
+    // The look from before the turn left nothing: three seconds count from the next.
+    yield* hear(FRONT);
+    yield* TestClock.adjust("1500 millis");
+    expect((yield* hear(POSE)).pose).toBe("portrait");
+    phone.pose = "landscape_right";
+    yield* TestClock.adjust("1 second");
+    count();
+    expect((yield* hear(POSE)).pose).toBe("landscape_right");
+    expect(count().hub).toBe(1);
+  }),
+);
+
+it.effect("a look that another phone's change set aside answers nothing again", () =>
+  Effect.gen(function* () {
+    const { phone, forget, hear, watch } = shown();
+    yield* watch(10);
+    const slow = yield* Deferred.make<void>();
+    phone.slow = slow;
+    phone.look = window("com.two");
+    phone.app = "com.two";
+    const looking = yield* Effect.forkChild(hear(FRONT));
+    yield* TestClock.adjust("1 second");
+    forget("R3CN90TEST2");
+    yield* Deferred.succeed(slow, undefined);
+    expect((yield* Fiber.join(looking)).app.packageName).toBe("com.two");
+  }),
+);
+
+it.effect("of two looks at once, the later one stands", () =>
+  Effect.gen(function* () {
+    const { phone, hear, watch } = shown();
+    yield* watch(10);
+    const slow = yield* Deferred.make<void>();
+    phone.slow = slow;
+    const first = yield* Effect.forkChild(hear(FRONT));
+    yield* TestClock.adjust("1 second");
+    phone.slow = undefined;
+    phone.look = window("com.two");
+    phone.app = "com.two";
+    yield* hear(FRONT);
+    yield* TestClock.adjust("4 seconds");
+    yield* hear(POSE);
+    yield* Deferred.succeed(slow, undefined);
+    yield* Fiber.join(first);
+    phone.hub = [];
+    yield* hear(POSE);
+    expect(phone.hub).toEqual([]);
+  }),
+);
+
 it("a look asks one command, and tells only what names both the window and the rotation", () => {
   expect(lookCommand(PHONE).args.slice(0, 3)).toEqual(["-s", PHONE, "shell"]);
   expect(seenIn(window("com.one"))).toBe(window("com.one"));
-  expect(seenIn("  mCurrentFocus=null\n")).toBeUndefined();
+  // Behind a lock screen the app can change with nothing here changing.
+  expect(seenIn("  mCurrentFocus=null\n  mFocusedApp=null\n    mRotation=0\n")).toBeUndefined();
+  const shade = "  mCurrentFocus=Window{33d80d8 u0 NotificationShade}\n";
+  expect(seenIn(`${shade}  mFocusedApp=null\n    mRotation=0\n`)).toBeUndefined();
+  const under = `${shade}  mFocusedApp=ActivityRecord{b2158be u0 com.one/.Main} t227}\n    mRotation=0\n`;
+  expect(seenIn(under)).toBe(under);
   expect(seenIn("    mRotation=0\n")).toBeUndefined();
   expect(seenIn("")).toBeUndefined();
 });

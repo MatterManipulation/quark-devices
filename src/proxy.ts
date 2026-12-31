@@ -208,7 +208,7 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
             const over = yield* options.androidDevice(device);
             if (gone) return over();
             res.on("close", over);
-            if (url.pathname === ROTATE) still.changed(device);
+            if (url.pathname === ROTATE) still.forget(device);
             const asked = req.method === "GET" ? yield* still.ask(device, url.pathname) : undefined;
             if (gone) return;
             if (asked && "again" in asked) {
@@ -317,6 +317,8 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
       if (gone) return;
       gone = true;
       release();
+      // Another viewer's answers are asked for again, which is all it costs.
+      if (device) still.forget(device);
     };
     socket.on("end", leave);
     socket.on("close", leave);
@@ -334,7 +336,7 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
           let tail = Buffer.alloc(0);
           upstream.on("data", (chunk: Buffer) => {
             const heard = Buffer.concat([tail, chunk]);
-            if (heard.includes(TURNED)) still.changed(device);
+            if (heard.includes(TURNED)) still.forget(device);
             tail = heard.subarray(1 - TURNED.length);
             still.carried(device, chunk.length);
           });

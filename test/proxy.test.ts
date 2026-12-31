@@ -585,10 +585,11 @@ test("an iOS stream ending and a failed capture each report their exact simulato
 });
 
 it.effect(
-  "a still screen's polls are answered as before until its stream says it turned, or Rotate is asked",
+  "a still screen's polls are answered as before until its stream turns or ends, or Rotate is asked",
   () =>
     Effect.gen(function* () {
       const asked: string[] = [];
+      const released = deferred();
       let turn: (piece: string) => void = () => {};
       const hub = createServer((req, res) => {
         asked.push(`${req.method} ${req.url?.split("?")[0]?.replace("/vendor/serve-emu", "")}`);
@@ -615,8 +616,11 @@ it.effect(
           simulatorChanged: () => Effect.void,
           refused: () => {},
           mayCapture: () => Effect.succeed(false),
-          look: () => Effect.succeed("mCurrentFocus=one mRotation=0"),
-          androidDevice: () => Effect.succeed(() => {}),
+          look: () => Effect.succeed("as before"),
+          androidDevice: (_serial, viewer) =>
+            Effect.succeed(() => {
+              if (viewer) released.resolve();
+            }),
         },
         edge,
       );
@@ -663,6 +667,12 @@ it.effect(
       yield* poll("/orientation", "POST");
       yield* poll("");
       expect(asked).toEqual(["POST /api/orientation", "GET /api"]);
+
+      // Its stream ends, as when it's unplugged: it may come back turned.
+      yield* settle;
       stream.socket.destroy();
+      yield* Effect.promise(() => released.promise);
+      yield* poll("");
+      expect(asked).toEqual(["GET /api"]);
     }),
 );
