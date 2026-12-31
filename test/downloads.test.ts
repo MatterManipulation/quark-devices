@@ -192,7 +192,14 @@ it.effect("after Cancel, Download goes on from the bytes that came", () =>
           options.signal?.addEventListener("abort", () => stream.error(options.signal?.reason));
         },
       });
-      return Promise.resolve(new Response(body, { status: asked.length === 1 ? 200 : 206 }));
+      return Promise.resolve(
+        asked.length === 1
+          ? new Response(body)
+          : new Response(body, {
+              status: 206,
+              headers: { "content-range": "bytes 3000000-9054186/9054187" },
+            }),
+      );
     });
     const { quark } = yield* startDevices(nothing, { answer: () => "confirmed" });
     const came = (state: DevicesState) => {

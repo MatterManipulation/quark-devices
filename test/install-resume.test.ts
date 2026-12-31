@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
 import { TestClock } from "effect/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dropOldParts, install, type Progress, spaceNeeded } from "../src/toolchain/install.js";
@@ -24,13 +25,20 @@ let archive: Archive;
 let part: string;
 /** What each request asked for: the first byte it wants, 0 for the whole. */
 let asked: number[];
+/** The encodings each request accepts. */
+let encodings: unknown[];
+/** What the installer wrote to the Log. */
+let logged: string[];
 /** How the server answers a request for the bytes from `from` on. */
 let answer: (response: ServerResponse, from: number) => void;
 
 /** The bytes from `from` up to `to`; short of the end, the connection breaks
  * once they are on disk. */
 const send = (response: ServerResponse, from: number, to = BYTES.length, body = BYTES) => {
-  response.writeHead(from ? 206 : 200, { "content-length": body.length - from });
+  response.writeHead(from ? 206 : 200, {
+    "content-length": body.length - from,
+    ...(from ? { "content-range": `bytes ${from}-${body.length - 1}/${body.length}` } : {}),
+  });
   response.write(body.subarray(from, to), () => {
     if (to === body.length) response.end();
     else
@@ -43,8 +51,11 @@ const send = (response: ServerResponse, from: number, to = BYTES.length, body = 
 beforeEach(async () => {
   sdk = await disk.mkdtemp(join(tmpdir(), "devices-resume-"));
   asked = [];
+  encodings = [];
+  logged = [];
   answer = send;
   server = createServer((request, response) => {
+    encodings.push(request.headers["accept-encoding"]);
     const from = Number(/^bytes=(\d+)-$/.exec(request.headers.range ?? "")?.[1] ?? 0);
     asked.push(from);
     answer(response, from);
@@ -85,7 +96,10 @@ const run = (
         if (!options.stuck) yield* Effect.forkScoped(passing);
         yield* install<never, never>(sdk, [archive], { progress: options.progress });
       }),
-    ).pipe(Effect.provide(TestClock.layer())),
+    ).pipe(
+      Effect.provide(TestClock.layer()),
+      Effect.provide(Logger.layer([Logger.make(({ message }) => void logged.push(`${message}`))])),
+    ),
     { signal: options.signal },
   );
 };
@@ -98,6 +112,63 @@ it("goes on by itself from where the connection broke", async () => {
   answer = (response, from) => send(response, from, asked.length === 1 ? HALF : BYTES.length);
   await run();
   expect(asked).toEqual([0, HALF]);
+  // Google compresses some archives where it may: their length is then another.
+  expect(encodings).toEqual(["identity", "identity"]);
+  expect(logged).toEqual([
+    expect.stringMatching(/^The download of the Android emulator broke off at .+: on again in 1 s/),
+  ]);
+  await expectInstalled();
+});
+
+it("goes on from an answer that ends before the archive does", async () => {
+  const third = Math.ceil(BYTES.length / 3);
+  answer = (response, from) => {
+    const to = Math.min(from + third, BYTES.length);
+    const range = { "content-range": `bytes ${from}-${to - 1}/${BYTES.length}` };
+    response.writeHead(from ? 206 : 200, from ? range : {});
+    response.end(BYTES.subarray(from, to));
+  };
+  await run();
+  expect(asked).toEqual([0, third, 2 * third]);
+  await expectInstalled();
+});
+
+const PAGE = "<html>Sign in to the hotel's Wi-Fi</html>";
+it.each([
+  ["", { "content-type": "text/html", "content-length": PAGE.length }],
+  [" of no stated length", { "content-type": "text/html; charset=utf-8" }],
+  [" of no stated type", { "content-length": PAGE.length }],
+])("keeps its part from a page%s that answers in Google's place", async (_, headers) => {
+  await disk.writeFile(part, BYTES.subarray(0, HALF));
+  answer = (response) => response.writeHead(200, headers).end(PAGE);
+  await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
+  expect(asked).toEqual([HALF]);
+  expect(await disk.readFile(part)).toEqual(BYTES.subarray(0, HALF));
+  answer = send;
+  await run();
+  expect(asked).toEqual([HALF, HALF]);
+  await expectInstalled();
+});
+
+it.each([
+  ["refuses the range", 416, `bytes */${BYTES.length}`],
+  ["sends another range", 206, `bytes 0-${BYTES.length - 1}/${BYTES.length}`],
+  ["has a file of another size", 206, `bytes ${HALF}-${BYTES.length}/${BYTES.length + 1}`],
+])("asks for the whole when the server %s, its part kept until that comes", async (...given) => {
+  const [, status, range] = given;
+  await disk.writeFile(part, BYTES.subarray(0, HALF));
+  let whole = (response: ServerResponse): void => {
+    response.writeHead(503).end();
+  };
+  answer = (response, from) => {
+    if (from) response.writeHead(status, { "content-range": range }).end(BYTES);
+    else whole(response);
+  };
+  await expect(run()).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
+  expect(await disk.readFile(part)).toEqual(BYTES.subarray(0, HALF));
+  whole = (response) => send(response, 0);
+  await run();
+  expect(asked).toEqual([HALF, 0, HALF, 0]);
   await expectInstalled();
 });
 
@@ -209,6 +280,18 @@ it("needs only the room its part doesn't take already", async () => {
   await expectInstalled();
 });
 
+it("counts no more room for a part than its archive takes", async () => {
+  await disk.writeFile(part, Buffer.alloc(3 * BYTES.length));
+  vi.mocked(disk.statfs).mockResolvedValueOnce({
+    bavail: spaceNeeded([archive]) - BYTES.length - 1,
+    bsize: 1,
+  } as never);
+  await expect(run()).rejects.toMatchObject({ code: "NOT_ENOUGH_SPACE" });
+  await run();
+  expect(asked).toEqual([0]);
+  await expectInstalled();
+});
+
 it.runIf(process.platform === "linux")("gives a full disk its space back", async () => {
   await disk.symlink("/dev/full", part);
   await expect(run()).rejects.toMatchObject({ code: "NO_SPACE" });
@@ -226,7 +309,11 @@ it("removes a part nobody came back to for a week, and nothing else", async () =
     await disk.writeFile(path, "part");
     await disk.utimes(path, daysAgo(days), daysAgo(days));
   }
+  // One that can't be removed keeps none of the others.
+  const stuck = join(sdk, ".download-");
+  await disk.mkdir(stuck);
+  await disk.utimes(stuck, daysAgo(8), daysAgo(8));
   await Effect.runPromise(dropOldParts(sdk));
-  expect(await disk.readdir(sdk)).toEqual([".download-recent.zip", "other"]);
+  expect((await disk.readdir(sdk)).sort()).toEqual([".download-", ".download-recent.zip", "other"]);
   await Effect.runPromise(dropOldParts(join(sdk, "none")));
 });

@@ -97,12 +97,13 @@ const sizeOf = (path: string) =>
 const PART_KEPT_MS = 7 * 24 * 3_600_000;
 /** Removes the parts nobody came back to for a week. */
 export const dropOldParts = (sdk: string) =>
-  io(async () => {
-    for (const name of existsSync(sdk) ? await readdir(sdk) : []) {
-      const path = join(sdk, name);
-      if (name.startsWith(PART) && Date.now() - (await stat(path)).mtimeMs > PART_KEPT_MS)
-        await rm(path);
-    }
+  Effect.gen(function* () {
+    for (const name of yield* io(async () => (existsSync(sdk) ? await readdir(sdk) : [])))
+      yield* io(async () => {
+        const path = join(sdk, name);
+        if (name.startsWith(PART) && Date.now() - (await stat(path)).mtimeMs > PART_KEPT_MS)
+          await rm(path);
+      }).pipe(Effect.ignore); // One that stays keeps none of the others.
   }).pipe(Effect.ignore); // In the Log already, by `io`.
 
 /** One scoped install at a time per SDK root. A cancelled transfer settles
@@ -115,7 +116,8 @@ export const install = Effect.fn(function* <E, R>(
   yield* io(() => mkdir(sdk, { recursive: true }));
   const disk = yield* io(() => statfs(sdk));
   const free = disk.bavail * disk.bsize;
-  const parts = yield* io(() => Promise.all(archives.map((each) => sizeOf(partOf(sdk, each)))));
+  const partSize = async (each: Archive) => Math.min(await sizeOf(partOf(sdk, each)), each.size);
+  const parts = yield* io(() => Promise.all(archives.map(partSize)));
   const needed = spaceNeeded(archives) - parts.reduce((sum, part) => sum + part, 0);
   if (free < needed) return yield* new NotEnoughSpace({ needed: size(needed), free: size(free) });
   const report = coalesce(totalOf(archives), progress);
@@ -237,16 +239,17 @@ const wentSilent = (failed: DownloadFailed) => {
 };
 
 /** Downloads `archive` to `path`, going on from what's there. Where that makes
- * the whole wrong, all of it is downloaded again, once. */
+ * the whole wrong, or the server can't give the rest, all of it is downloaded
+ * again, once. */
 const download = Effect.fn(function* (
   archive: Archive,
   path: string,
   report: (done: number) => void,
 ) {
   let part = 0;
-  let came = false;
+  let came = 0;
   const arrived = (done: number) => {
-    came = true;
+    came = done;
     report(done);
   };
   for (const wait of [...RECONNECT_WAITS_MS, undefined]) {
@@ -257,10 +260,29 @@ const download = Effect.fn(function* (
     if (part > 0 && tried.failure instanceof DownloadMismatch) break;
     const broke = came && tried.failure instanceof DownloadFailed && !wentSilent(tried.failure);
     if (!broke || wait === undefined) return yield* tried.failure;
+    yield* Effect.logWarning(
+      `The download of ${NAMES[archive.kind]} broke off at ${size(came)}: on again in ${wait / 1000} s`,
+      tried.failure,
+    );
     yield* Effect.sleep(wait);
   }
   yield* downloadFrom(0, archive, path, report);
 });
+
+/** What `response` says it brings of an archive asked for from byte `part` on.
+ * None for anything else, such as the sign-in page of a hotel's Wi-Fi. */
+function brings(response: Response, part: number, { size }: Archive): "rest" | "whole" | undefined {
+  const said = (name: string) => response.headers.get(name) ?? "";
+  if (response.status === 206) {
+    const rest = new RegExp(`^bytes ${part}-\\d+/(${size}|\\*)$`);
+    return part > 0 && rest.test(said("content-range")) ? "rest" : undefined;
+  }
+  const whole =
+    response.ok &&
+    !said("content-type").startsWith("text/html") &&
+    ["", `${size}`].includes(said("content-length"));
+  return whole ? "whole" : undefined;
+}
 
 const downloadFrom = Effect.fn(function* (
   part: number,
@@ -275,14 +297,23 @@ const downloadFrom = Effect.fn(function* (
     });
   if (part >= archive.size)
     return hash.digest("hex") === archive.sha1 ? undefined : yield* mismatch(archive);
-  const headers = part > 0 ? { range: `bytes=${part}-` } : undefined;
+  // Google compresses some archives where it may, and `fetch` lets it for a whole
+  // one: the length it says would then not be the pinned one.
+  const headers: HeadersInit =
+    part > 0 ? { range: `bytes=${part}-` } : { "accept-encoding": "identity" };
   const response = yield* transfer(archive, "download", (signal) =>
     fetch(archive.url, { signal, headers }),
   );
-  if (!response.ok || !response.body)
-    return yield* failure(archive, "download", new Error(`Google answered ${response.status}`));
+  // Nothing of the part is touched before the answer is known to be the archive.
+  const brought = brings(response, part, archive);
+  if (!brought && part > 0 && [206, 416].includes(response.status)) return yield* mismatch(archive);
+  if (!brought || !response.body) {
+    const [type, length] = ["content-type", "content-length"].map((n) => response.headers.get(n));
+    const said = `Google answered ${response.status} with ${length} bytes of ${type}`;
+    return yield* failure(archive, "download", new Error(said));
+  }
   // A server that knows no ranges answers with the whole archive.
-  const whole = response.status !== 206;
+  const whole = brought === "whole";
   if (whole) hash = createHash("sha1");
   let size = whole ? 0 : part;
   const count = new Transform({
@@ -298,7 +329,9 @@ const downloadFrom = Effect.fn(function* (
   yield* transfer(archive, "download", (signal) =>
     pipeline(body, count, createWriteStream(path, { flags: whole ? "w" : "a" }), { signal }),
   );
-  if (size !== archive.size || hash.digest("hex") !== archive.sha1) return yield* mismatch(archive);
+  if (size < archive.size)
+    return yield* failure(archive, "download", new Error(`The answer ended at byte ${size}`));
+  if (hash.digest("hex") !== archive.sha1) return yield* mismatch(archive);
 });
 
 const mismatch = (archive: Archive) => new DownloadMismatch({ archive: NAMES[archive.kind] });
