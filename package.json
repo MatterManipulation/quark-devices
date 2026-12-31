@@ -6,7 +6,7 @@
   "type": "module",
   "description": "Devices: Android phones, Android emulators and iPhone simulators a person and agents use together, for Matter.",
   "scripts": {
-    "postinstall": "node scripts/place-scrcpy.mjs && node scripts/own-hub-streams.mjs",
+    "postinstall": "node scripts/place-scrcpy.mjs && node scripts/own-hub-streams.mjs && node scripts/quiet-screens.mjs",
     "typecheck": "matter-quark check",
     "test": "matter-quark test",
     "check": "biome check .",
