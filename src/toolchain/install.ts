@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { chmod, mkdir, rename, rm, statfs } from "node:fs/promises";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { chmod, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -83,6 +83,28 @@ export function size(bytes: number): string {
   return bytes < 1e9 ? `${Math.round(bytes / 1e6)}\u00a0MB` : `${(bytes / 1e9).toFixed(1)}\u00a0GB`;
 }
 
+/** An archive's zip until its files are unpacked. A broken connection, Cancel
+ * and Matter's end leave it for the next try to go on from. Its pinned hash
+ * names it, so another version's is never taken up. */
+const PART = ".download-";
+const partOf = (sdk: string, archive: Archive) => join(sdk, `${PART}${archive.sha1}.zip`);
+const sizeOf = (path: string) =>
+  stat(path).then(
+    (found) => found.size,
+    () => 0,
+  );
+
+const PART_KEPT_MS = 7 * 24 * 3_600_000;
+/** Removes the parts nobody came back to for a week. */
+export const dropOldParts = (sdk: string) =>
+  io(async () => {
+    for (const name of existsSync(sdk) ? await readdir(sdk) : []) {
+      const path = join(sdk, name);
+      if (name.startsWith(PART) && Date.now() - (await stat(path)).mtimeMs > PART_KEPT_MS)
+        await rm(path);
+    }
+  }).pipe(Effect.ignore); // In the Log already, by `io`.
+
 /** One scoped install at a time per SDK root. A cancelled transfer settles
  * before its staging folder goes, including on Windows with open file handles. */
 export const install = Effect.fn(function* <E, R>(
@@ -93,7 +115,8 @@ export const install = Effect.fn(function* <E, R>(
   yield* io(() => mkdir(sdk, { recursive: true }));
   const disk = yield* io(() => statfs(sdk));
   const free = disk.bavail * disk.bsize;
-  const needed = spaceNeeded(archives);
+  const parts = yield* io(() => Promise.all(archives.map((each) => sizeOf(partOf(sdk, each)))));
+  const needed = spaceNeeded(archives) - parts.reduce((sum, part) => sum + part, 0);
   if (free < needed) return yield* new NotEnoughSpace({ needed: size(needed), free: size(free) });
   const report = coalesce(totalOf(archives), progress);
   let base = 0;
@@ -129,7 +152,7 @@ const installOne = Effect.fn(function* (
   report: (done: number) => void,
 ) {
   const staging = join(sdk, ".staging");
-  const zip = join(staging, "download.zip");
+  const zip = partOf(sdk, archive);
   const unpacked = join(staging, "unpacked");
   let preserveBefore = false;
   yield* Effect.acquireUseRelease(
@@ -183,7 +206,14 @@ const installOne = Effect.fn(function* (
           }
           preserveBefore = false;
         }).pipe(Effect.uninterruptible);
-      }),
+      }).pipe(
+        // Only a broken download goes on later: a full disk gets its space back.
+        Effect.tapError((error) =>
+          error instanceof DownloadFailed
+            ? Effect.void
+            : Effect.ignore(file(archive, "move", () => rm(zip, { force: true }))),
+        ),
+      ),
     () =>
       preserveBefore
         ? Effect.void
@@ -196,16 +226,59 @@ const installOne = Effect.fn(function* (
   );
 });
 
+/** How long a connection that broke once bytes had come waits before it is
+ * taken up again, each time in one download. */
+const RECONNECT_WAITS_MS = [1000, 2000, 4000, 8000, 16_000];
+
+/** Downloads `archive` to `path`, going on from what's there. Where that makes
+ * the whole wrong, all of it is downloaded again, once. */
 const download = Effect.fn(function* (
   archive: Archive,
   path: string,
   report: (done: number) => void,
 ) {
-  const response = yield* transfer(archive, "download", (signal) => fetch(archive.url, { signal }));
+  let part = 0;
+  let came = false;
+  const arrived = (done: number) => {
+    came = true;
+    report(done);
+  };
+  for (const wait of [...RECONNECT_WAITS_MS, undefined]) {
+    part = yield* file(archive, "download", () => sizeOf(path));
+    report(part);
+    const tried = yield* Effect.result(downloadFrom(part, archive, path, arrived));
+    if (Result.isSuccess(tried)) return;
+    if (part > 0 && tried.failure instanceof DownloadMismatch) break;
+    if (!came || !(tried.failure instanceof DownloadFailed) || wait === undefined)
+      return yield* tried.failure;
+    yield* Effect.sleep(wait);
+  }
+  yield* downloadFrom(0, archive, path, report);
+});
+
+const downloadFrom = Effect.fn(function* (
+  part: number,
+  archive: Archive,
+  path: string,
+  report: (done: number) => void,
+) {
+  let hash = createHash("sha1");
+  if (part > 0)
+    yield* transfer(archive, "download", async (signal) => {
+      for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
+    });
+  if (part >= archive.size)
+    return hash.digest("hex") === archive.sha1 ? undefined : yield* mismatch(archive);
+  const headers = part > 0 ? { range: `bytes=${part}-` } : undefined;
+  const response = yield* transfer(archive, "download", (signal) =>
+    fetch(archive.url, { signal, headers }),
+  );
   if (!response.ok || !response.body)
     return yield* failure(archive, "download", new Error(`Google answered ${response.status}`));
-  const hash = createHash("sha1");
-  let size = 0;
+  // A server that knows no ranges answers with the whole archive.
+  const whole = response.status !== 206;
+  if (whole) hash = createHash("sha1");
+  let size = whole ? 0 : part;
   const count = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       size += chunk.length;
@@ -217,7 +290,7 @@ const download = Effect.fn(function* (
   });
   const body = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
   yield* transfer(archive, "download", (signal) =>
-    pipeline(body, count, createWriteStream(path), { signal }),
+    pipeline(body, count, createWriteStream(path, { flags: whole ? "w" : "a" }), { signal }),
   );
   if (size !== archive.size || hash.digest("hex") !== archive.sha1) return yield* mismatch(archive);
 });
@@ -382,7 +455,7 @@ function coalesce(
   const step = Math.max(1, Math.floor(total / 200));
   let last = -step;
   return (done) => {
-    if (!progress || (done - last < step && done !== total) || done === last) return;
+    if (!progress || (Math.abs(done - last) < step && done !== total) || done === last) return;
     last = done;
     progress({ done, total });
   };
