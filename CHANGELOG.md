@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- An Android screen that shows and doesn't move asks its device for much less: 12 adb commands a minute, not 208.
+- While an Android screen shows and doesn't move, Devices runs 19 to 26 adb commands a minute (on a Galaxy S20), not 208.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
