@@ -135,7 +135,7 @@ function make() {
     const writeOut = (emulator: Held) =>
       adb
         .run(["-s", serialOf(emulator.port), "shell", "sync"])
-        .pipe(Effect.timeout(WRITE_OUT), Effect.ignore);
+        .pipe(Effect.raceFirst(emulator.exited), Effect.timeout(WRITE_OUT), Effect.ignore);
     /** Asks it to quit and gives it time, then ends it. */
     const quit = (avd: string, emulator: Held) =>
       adb

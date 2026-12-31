@@ -545,12 +545,43 @@ it.effect("an Android that doesn't answer is stopped all the same", () =>
   Effect.gen(function* () {
     const { quark, own, quits, syncs } = yield* readyEmulator(true, true);
     const stopping = yield* Effect.forkScoped(quark.call(Devices.power, { id: ID, on: false }));
-    yield* Queue.take(syncs);
+    const sync = yield* Queue.take(syncs);
     yield* TestClock.adjust("10 seconds");
     yield* Queue.take(quits);
+    expect(yield* sync.ended).toBe(true);
     yield* TestClock.adjust("15 seconds");
     yield* Fiber.join(stopping);
     expect(yield* own.ended).toBe(true);
+  }),
+);
+
+it.effect("an emulator stopped before it has booted is asked to quit at once", () =>
+  Effect.gen(function* () {
+    const { world, emulators, boots, quits, syncs } = yield* computer({
+      holdQuits: true,
+      holdSyncs: true,
+    });
+    const { quark } = yield* startDevices(world, { permissions: { use: true } });
+    yield* Effect.forkScoped(Effect.exit(quark.call(Devices.power, { id: ID, on: true })));
+    yield* Queue.take(emulators);
+    yield* Queue.take(boots);
+    yield* Effect.forkScoped(quark.call(Devices.power, { id: ID, on: false }));
+    const first = yield* Effect.raceFirst(
+      Effect.as(Queue.take(quits), "quit"),
+      Effect.as(Queue.take(syncs), "sync"),
+    );
+    expect(first).toBe("quit");
+  }),
+);
+
+it.effect("a Stop is over at once when its emulator ends while Android writes out", () =>
+  Effect.gen(function* () {
+    const { quark, own, syncs } = yield* readyEmulator(false, true);
+    const stopping = yield* Effect.forkScoped(quark.call(Devices.power, { id: ID, on: false }));
+    const sync = yield* Queue.take(syncs);
+    yield* own.exit(1);
+    yield* Fiber.join(stopping);
+    expect(yield* sync.ended).toBe(true);
   }),
 );
 
