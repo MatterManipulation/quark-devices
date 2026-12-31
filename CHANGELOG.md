@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Once Xcode is ready, an action on an iPhone simulator, and each 10-second look at the list, runs one of Apple's programs first instead of four: it asks for the simulators, not for Xcode's state too. Xcode is checked again when that list fails or is empty, when Devices opens, when an agent lists devices, when a simulator starts or stops, and with **Check again**.
+
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
 - A device's screen shows on your other computers: Devices' window there shows it live and takes your taps and every toolbar button, carried by Matter inside your own network, an Android screen at 2.5 Mbit/s while only other computers show it. Where it can't, its place says why, with **Try again**. Agents there that may see Matter's windows see it in their pictures. A phone still shows where the screen is.

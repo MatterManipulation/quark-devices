@@ -347,7 +347,7 @@ function make() {
       }),
       find,
       screenOf: Effect.fn(function* (id) {
-        if ((yield* find(id)).kind === "simulator") yield* simulators.refresh;
+        if ((yield* find(id)).kind === "simulator") yield* simulators.relist;
         const device = yield* find(id);
         if (device.state === "ready") return device.screen;
         return yield* new DeviceNotReady({ device: device.name, state: device.state });
