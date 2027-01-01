@@ -93,6 +93,9 @@ export class Simulators extends Context.Service<
     /** Reads Xcode's state and its simulators. Xcode not listing them is a
      * state the person can act on, in the facts, not a failure of the read. */
     readonly refresh: Effect.Effect<void, IoFailed | MatterFailure>;
+    /** Reads only the simulators once Xcode is ready, for an action and the
+     * pace: a list that fails or is empty has it read Xcode's state too. */
+    readonly relist: Effect.Effect<void, IoFailed | MatterFailure>;
     readonly boot: (udid: string) => Effect.Effect<void, SimulatorDidntStart | MatterFailure>;
     readonly shutdown: (udid: string) => Effect.Effect<void, SimulatorDidntStop | MatterFailure>;
     /** Xcode's download of iOS, about 8 GB, which every asker shares. */
@@ -120,7 +123,8 @@ function make() {
     // Reads overlap (the window's, an agent's, a Start's own): they take turns,
     // so an older one never overwrites what a newer one found.
     const turn = yield* Semaphore.make(1);
-    const refresh = Effect.gen(function* () {
+    const list = run(XCRUN, ["simctl", "list", "-j", "devices", "available"]);
+    const read = Effect.gen(function* () {
       if (!offer.simulator) return;
       const xcode = yield* xcodeState(run);
       if (xcode.kind !== "ready")
@@ -129,7 +133,7 @@ function make() {
           xcode,
           ...(xcode.kind === "failed" ? {} : { simulators: [] }),
         });
-      const listed = yield* run(XCRUN, ["simctl", "list", "-j", "devices", "available"]);
+      const listed = yield* list;
       yield* change(
         listed.code === 0
           ? { discovering: false, xcode, simulators: parseSimulators(listed.stdout) }
@@ -138,12 +142,20 @@ function make() {
               xcode: { kind: "failed", app: xcode.app, detail: listed.stderr.slice(0, 2000) },
             },
       );
+    });
+    const refresh = read.pipe(provided, turn.withPermit);
+    const relist = Effect.gen(function* () {
+      if ((yield* SubscriptionRef.get(facts)).xcode?.kind !== "ready") return yield* read;
+      const listed = yield* list;
+      const simulators = listed.code === 0 ? parseSimulators(listed.stdout) : [];
+      if (simulators.length === 0) return yield* read;
+      yield* change({ simulators });
     }).pipe(provided, turn.withPermit);
     if (offer.simulator)
       yield* Poller.every(
         SIMULATOR_GAP,
         Effect.gen(function* () {
-          yield* refresh;
+          yield* relist;
           const { xcode } = yield* SubscriptionRef.get(facts);
           if (xcode?.kind === "failed")
             return yield* new DeviceActionFailed({
@@ -171,6 +183,7 @@ function make() {
       facts: SubscriptionRef.get(facts),
       changes: SubscriptionRef.changes(facts),
       refresh,
+      relist,
       // Booted without Simulator's window: the device view streams it.
       boot: Effect.fn(function* (udid) {
         const ran = yield* run(XCRUN, ["simctl", "bootstatus", udid, "-b"]).pipe(provided);

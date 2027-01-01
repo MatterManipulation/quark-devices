@@ -169,14 +169,14 @@ function make() {
     /** The window starts a simulator's capture only while it's up and no Start
      * or Stop is under way: the hub would boot a stopped one. */
     const simulatorChanged = () =>
-      simulators.refresh.pipe(
+      simulators.relist.pipe(
         Effect.catch((error) =>
           Effect.logWarning("Devices couldn't read the simulator state", error),
         ),
       );
     const mayCapture = (udid: string) =>
       Effect.andThen(
-        simulators.refresh,
+        simulators.relist,
         Effect.map(roster.devices, (devices) =>
           devices.some(
             (each) => each.id === udid && each.kind === "simulator" && each.state === "ready",
