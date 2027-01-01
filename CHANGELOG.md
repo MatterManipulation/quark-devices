@@ -9,6 +9,7 @@
 - Showing an Android screen no longer copies the app in front off the device, all of it, for an icon that nothing shows.
 - An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
 - `page` takes a command in `args` and runs it once the page is watched, so its answer holds the requests a press causes. Watching in one call and pressing in another missed them: an agent's calls can run one after another.
+- A batch's answer ends with the screen it left, also when a step failed, so an agent needn't ask for it. An error agent-device prints twice is answered once.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

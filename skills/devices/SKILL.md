@@ -5,7 +5,7 @@ description: Drive Android phones, Android emulators and iPhone simulators that 
 
 # Devices
 
-The person sees every device in Devices' window (`matter_window_open` with quark `devices`), on the device's computer or another of theirs, and can take it over while you work, until a minute after your last command: their first tap ends your command there, and your next are refused until they give it back. A device may hold their accounts and data: never buy, pay, post, send messages, sign in or out, change accounts, or delete data unless they asked for exactly that. When an app wants a password, a code or a one-use link, ask them to type it on the screen (words you type stay in your call; `--settle` prints them back, and without it a later diff or snapshot can), and keep their personal data out of what you save. Turn back any setting you changed only to test, stop only a device you started (its running commands end with it), and leave the app on the screen that shows the result (`close` closes it).
+The person sees every device in Devices' window (`matter_window_open` with quark `devices`), on the device's computer or another of theirs, and can take it over while you work, until a minute after your last command: their first tap ends your command there, and your next are refused until they give it back. A device may hold their accounts and data: never buy, pay, post, send messages, sign in or out, change accounts, or delete data unless they asked for exactly that. When an app wants a password, a code or a one-use link, ask them to type it on the screen (words you type stay in your call; `--settle` and a batch print them back, and without either a later diff or snapshot can), and keep their personal data out of what you save. Turn back any setting you changed only to test, stop only a device you started (its running commands end with it), and leave the app on the screen that shows the result (`close` closes it).
 
 ## Pick a device
 
@@ -29,7 +29,7 @@ Reading an Android screen installs a small helper app, which stays. On a person'
 4. Once no other screen is in the way, wait for text or an element you've seen in this app: `wait text "…"` or `wait <selector>`, with a timeout in milliseconds. Reach what's off-screen with `scroll down --until <selector>`. Never loop on snapshots or screenshots.
 5. You're done when the end state they asked for is on screen and you've checked it, with the diff, `is`, `get` or `wait`. A command that succeeded doesn't show that; a screenshot shows only how it looks.
 
-A sequence of screens you already know costs one call, up to 50 steps, with no batch inside a batch. Name each step's target by selector, since refs change after the first step: `batch --steps '[{"command":"press","input":{"selector":"label=\"Save\"","settle":true}}]'`. Each step takes the command's input by name, as `help batch` shows. A failure's `Next:` says what to do: follow it before replanning.
+A sequence of screens you already know costs one call, up to 50 steps, with no batch inside a batch. Name each step's target by selector, since refs change after the first step: `batch --steps '[{"command":"press","input":{"selector":"label=\"Save\"","settle":true}}]'`. Each step takes the command's input by name, as `help batch` shows. Its answer ends with the screen it left, as `snapshot -i` prints it, its refs ready to use. A failure's `Next:` says what to do: follow it before replanning.
 
 ## When the screen fights back
 
