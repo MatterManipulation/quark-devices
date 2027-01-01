@@ -42,7 +42,7 @@ A sequence of screens you already know costs one call, up to 50 steps, with no b
 | The keyboard covers the target | `keyboard dismiss`; on Android, try it before `back`. If the keyboard stays, `back` once, only while it shows. |
 | A permission or system dialog | Answer it as a person would: `alert accept`, `alert dismiss`, or press it. On their own phone, ask them which. `settings permission` is for setting up before the app asks. |
 | "… isn't responding" | A freshly started emulator sometimes shows it for System UI: press Wait. From the app you're testing, it's a finding: capture it and the log first. |
-| A sparse snapshot: a game, a map, a web view | Take a `screenshot` and press coordinates near the target's centre, in the device's own pixels on Android and points on iOS, not the image's. |
+| A sparse snapshot: a game, a map, a web view | Take a `screenshot` and press coordinates near the target's centre, in the device's own pixels on Android and points on iOS, not the image's: where `matter_devices_screenshot` gives a scale, divide the image's point by it. |
 | A task instead of an answer | A command past about 30 seconds, such as an iOS runner starting or a long `wait`, answers with a task, as does a call waiting for the person. In Matter, its result comes as a message when it ends; `matter_task` reads it too. Have the result before acting again on that device. Stopping the device ends the task with `DEVICE_STOPPED`; a lost connection ends it with `DEVICE_GONE`. Keep a `wait` under 20 seconds and look again after. |
 
 ## A web page in an app

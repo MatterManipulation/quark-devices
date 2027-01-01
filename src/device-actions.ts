@@ -77,6 +77,16 @@ export function screencapCommand(serial: string): DeviceCommand {
   return { tool: "adb", args: ["-s", serial, "exec-out", "screencap", "-p"] };
 }
 
+/** The same screen's own pixels, for `agentPicture`: packed where the device has gzip
+ * (Android 8 on), as they are where it doesn't. What screencap warns of on a phone
+ * with two screens would be among them. */
+export function rawScreencapCommand(serial: string): DeviceCommand {
+  return {
+    tool: "adb",
+    args: ["-s", serial, "exec-out", "screencap 2>/dev/null | (gzip -1 2>/dev/null || cat)"],
+  };
+}
+
 /** Names what's in an Android device's Downloads, the hidden files too: a copy
  * called `.env` replaces one there just the same. */
 export function listDownloadsCommand(serial: string): DeviceCommand {

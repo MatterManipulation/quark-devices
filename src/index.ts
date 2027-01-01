@@ -149,8 +149,11 @@ const serve = Effect.gen(function* () {
         }),
         use: ({ id, args }) => whileReady(roster, id, agent.use(id, args)),
         screenshot: Effect.fn(function* ({ id }) {
-          yield* Call.attach(yield* whileReady(roster, id, shots.forAgent(id)));
-          return "The screen:";
+          const { scale = 1, ...picture } = yield* whileReady(roster, id, shots.forAgent(id));
+          yield* Call.attach(picture);
+          return scale === 1
+            ? "The screen:"
+            : `The screen, at ${scale} of its size: divide a point by that to press it.`;
         }),
         logs: (input) => whileReady(roster, input.id, logs.read(input)),
         page: ({ id, app, seconds = 3 }) =>
