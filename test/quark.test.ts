@@ -17,7 +17,7 @@ const offer = offered(currentHost());
 const runsSomething = offer.tools !== undefined || offer.systemAdb || offer.simulator;
 // The first test to build and install Devices takes about four minutes on a
 // busy Windows laptop, whose antivirus scans each of the package's 1,700 files.
-vi.setConfig({ testTimeout: 600_000 });
+if (process.platform === "win32") vi.setConfig({ testTimeout: 600_000 });
 
 // No test starts a real adb server: where Devices would take the system's adb
 // from PATH, the run finds none there.
