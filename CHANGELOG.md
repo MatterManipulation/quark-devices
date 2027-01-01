@@ -8,6 +8,7 @@
 - Reading an Android device's log no longer copies all of it over adb (54 MB on one phone). The whole device's newest lines come in under a second, and over Wi-Fi errors and most searches come far sooner. A read cut off by a lost connection fails, instead of passing for the whole log.
 - Showing an Android screen no longer copies the app in front off the device, all of it, for an icon that nothing shows.
 - An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
+- `page` takes a command in `args` and runs it once the page is watched, so its answer holds the requests a press causes. Watching in one call and pressing in another missed them: an agent's calls can run one after another.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

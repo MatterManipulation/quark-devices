@@ -9,7 +9,7 @@ import { Simulators } from "./apple/simulators.js";
 import { describeCalls } from "./describing.js";
 import * as Actions from "./device-actions.js";
 import { deviceLines } from "./devices.js";
-import { DeviceActionFailed, InvalidInput, StartStopped } from "./errors.js";
+import { CommandFailed, DeviceActionFailed, InvalidInput, StartStopped } from "./errors.js";
 import { Files } from "./files.js";
 import { DeviceGluon, deviceHolders } from "./gluons.js";
 import { Hub } from "./hub.js";
@@ -156,8 +156,17 @@ const serve = Effect.gen(function* () {
             : `The screen, at ${scale} of its size: divide a point by that to press it.`;
         }),
         logs: (input) => whileReady(roster, input.id, logs.read(input)),
-        page: ({ id, app, seconds = 3 }) =>
-          whileReady(roster, id, agent.during(id, pages.read(id, app, seconds))),
+        page: ({ id, app, seconds = 3, args }) => {
+          // One that failed did something all the same: the page is read after it too.
+          const act =
+            args &&
+            Effect.catchIf(
+              agent.use(id, args),
+              (error) => error instanceof CommandFailed,
+              ({ output }) => Effect.succeed(output),
+            );
+          return whileReady(roster, id, agent.during(id, pages.read(id, app, seconds, act)));
+        },
         copy: ({ id, path }) => whileReady(roster, id, files.copy(id, path)),
 
         open: Effect.fn(function* () {
