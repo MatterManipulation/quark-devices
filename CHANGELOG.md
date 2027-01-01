@@ -3,6 +3,7 @@
 ## Unreleased
 
 - After Matter restarts, an agent's call finds a device by the id it already had, without listing first.
+- When adb restarts and takes over three seconds, as it does while a connected phone still waits for you to allow USB debugging, the device view comes back by itself. It ended for every device, with “The device view stopped.”
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
