@@ -92,6 +92,24 @@ it.effect(
     }),
 );
 
+it.effect("a capture that ended while nobody saw it is lowered again for who comes back", () =>
+  Effect.gen(function* () {
+    const { hub, stream } = yield* rates;
+    yield* (yield* stream("away")).over;
+    // The hub begins another at its own rate.
+    hub.kept.delete(PHONE);
+    yield* stream("away");
+    expect(hub.kept.get(PHONE)).toBe(AWAY_BITRATE);
+    // A second one finds it lowered, and its picture isn't begun again.
+    const writes = () => hub.asked.filter((each) => each.startsWith("write")).length;
+    const before = writes();
+    yield* stream("away");
+    expect(writes()).toBe(before);
+    yield* stream("here");
+    expect(hub.kept.get(PHONE)).toBe(FULL);
+  }),
+);
+
 it.effect("each device has its own", () =>
   Effect.gen(function* () {
     const { hub, stream } = yield* rates;
