@@ -15,12 +15,11 @@ import { HubFailed } from "./errors.js";
 
 const ANDROID = "/vendor/serve-emu";
 const IOS = "/vendor/serve-sim";
-// Not /api/metrics: the screen client always opens it, nothing here reads it, and
-// each of its samples runs adb on the device, the most a shown screen costs an idle one.
+// Not /api/metrics or /api/apps/icon: the screen client always asks for them and nothing
+// here reads them. Each of the first's samples runs adb on the device, and the second
+// copies the whole app off it, for each app that comes to the front.
 const READS = [
-  new RegExp(
-    `^${ANDROID}/api(/(foreground|accessibility|stream-settings|stream-mode|apps/icon))?$`,
-  ),
+  new RegExp(`^${ANDROID}/api(/(foreground|accessibility|stream-settings|stream-mode))?$`),
   new RegExp(`^${IOS}/(api(/events)?|appstate)$`),
   new RegExp(`^${IOS}/helper/[^/]+/(stream\\.avcc|stream\\.mjpeg|stream-settings)$`),
 ];
