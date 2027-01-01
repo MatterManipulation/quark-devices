@@ -9,29 +9,36 @@ import type { devicesService } from "./service.js";
  * sentence) leaves the tool's title. No list of commands is kept here: the
  * person reads the whole call under Details either way. */
 const COMMAND = /^[a-z][a-z-]{0,31}$/;
+/** The command `args` run on the device; none where they run elsewhere or are none. */
+const commandOf = (args: readonly string[]) =>
+  deviceBound(args) ? args[0]?.match(COMMAND)?.[0] : undefined;
 
-export const describeCalls = (roster: Pick<typeof Roster.Service, "find">) => {
+export const describeCalls = (roster: Pick<typeof Roster.Service, "devices">) => {
+  // As listed now: naming a call for its card looks for nothing.
   const onDevice = (id: string, say: (name: string, platform: string) => string | undefined) =>
-    roster.find(id).pipe(
-      Effect.map((device) => say(device.name, device.kind === "simulator" ? "iOS" : "Android")),
-      Effect.catchTag("DEVICE_NOT_FOUND", () => Effect.succeed(undefined)),
-    );
+    Effect.map(roster.devices, (all) => {
+      const device = all.find((each) => each.id === id);
+      return device && say(device.name, device.kind === "simulator" ? "iOS" : "Android");
+    });
   return {
     start: ({ id }) => onDevice(id, (name, platform) => callLine`Start ${name} (${platform})`),
     stop: ({ id }) => onDevice(id, (name, platform) => callLine`Stop ${name} (${platform})`),
     use: ({ id, args }) => {
-      const command = args[0];
-      return command !== undefined && deviceBound(args) && COMMAND.test(command)
+      const command = commandOf(args);
+      return command
         ? onDevice(id, (name, platform) => callLine`Run ${command} on ${name} (${platform})`)
         : Effect.succeed(undefined);
     },
     logs: ({ id }) =>
       onDevice(id, (name, platform) => callLine`Read logs on ${name} (${platform})`),
-    page: ({ id, app }) =>
-      onDevice(
-        id,
-        (name, platform) => callLine`Read the web page of ${app} on ${name} (${platform})`,
-      ),
+    page: ({ id, app, args }) =>
+      onDevice(id, (name, platform) => {
+        if (!args) return callLine`Read the web page of ${app} on ${name} (${platform})`;
+        const command = commandOf(args);
+        return command
+          ? callLine`Run ${command} and read the web page of ${app} on ${name} (${platform})`
+          : undefined;
+      }),
     copy: ({ id }) =>
       onDevice(id, (name, platform) => callLine`Copy a file to ${name} (${platform})`),
     resize: ({ id, size }) =>

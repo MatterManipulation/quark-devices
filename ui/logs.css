@@ -88,14 +88,20 @@
   outline-offset: -2px;
 }
 
-/* Long lists stay cheap: lines off screen aren't laid out. */
+/* Long lists stay cheap: groups of lines off screen aren't laid out. */
+.devices-log-group {
+  content-visibility: auto;
+}
+/* The newest are, at their real height, so the list can keep to its end. */
+.devices-log-group:nth-last-child(-n + 2) {
+  content-visibility: visible;
+}
+
 .devices-log-line {
   display: grid;
   grid-template-columns: 8ch minmax(0, 22ch) minmax(0, 1fr);
   column-gap: 12px;
   padding: 0 12px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 18px;
 }
 
 .devices-log-line time {

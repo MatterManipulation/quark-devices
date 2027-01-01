@@ -106,9 +106,12 @@ export interface LogFilter {
   search?: string;
 }
 
-export function logMatches(line: LogLine, { errors, search }: LogFilter): boolean {
-  if (errors && line.level !== "error") return false;
-  const wanted = search?.trim().toLowerCase();
+/** What `search` looks for, in lower case; empty for every line. */
+export const searchText = ({ search = "" }: LogFilter) => search.trim().toLowerCase();
+
+export function logMatches(line: LogLine, filter: LogFilter): boolean {
+  if (filter.errors && line.level !== "error") return false;
+  const wanted = searchText(filter);
   if (!wanted) return true;
   return line.message.toLowerCase().includes(wanted) || line.source.toLowerCase().includes(wanted);
 }

@@ -261,7 +261,7 @@ export const devicesService = defineService("devices", {
     tool: {
       title: "See a device's screen",
       description:
-        "Answers a running device's screen as an image. Use it to see how something looks; matter_devices_use's diffs and checks tell what's on screen for less.",
+        "Answers a running device's screen as an image, at the scale it says. Use it to see how something looks; matter_devices_use's diffs and checks tell what's on screen for less.",
       read: true,
     },
   },
@@ -302,12 +302,17 @@ export const devicesService = defineService("devices", {
         Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
       ).annotate({
         description:
-          "How long to watch its requests, 3 if not given. Those before are listed without status or time: act on the page in the same turn.",
+          "How long to watch its requests, 3 if not given; after args, less once they are answered. Those before are listed without status or time.",
+      }),
+      args: Schema.optionalKey(args).annotate({
+        description:
+          "What to do on the page, as matter_devices_use's args: it runs once the page is watched, and its answer comes first.",
       }),
     },
     output: Schema.String,
     errors: pageErrors,
     permission: "use",
+    timeout: "10 minutes",
     tool: {
       title: "Read an Android app's web page",
       describes: true,

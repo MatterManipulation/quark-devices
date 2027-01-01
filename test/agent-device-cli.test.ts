@@ -3,7 +3,7 @@
 // answers nothing it understands, so the client then ends by itself.
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
-import { commandAnswer, commandArgs } from "../src/agent-device.js";
+import { commandAnswer, commandArgs, commandSaid } from "../src/agent-device.js";
 import { agentDeviceClient } from "./agent-device-client.js";
 
 const ANDROID = { platform: "android", serial: "emulator-5560", session: "devices-a" } as const;
@@ -81,4 +81,15 @@ test("a press whose settled screen is as it was says so; one that changed it doe
   expect(await answer("press", 1)).not.toContain("Nothing changed");
   // Text filled over the same text leaves the tree as it was: nothing to press again.
   expect(await answer("fill", 0)).not.toContain("Nothing changed");
+});
+
+test("an error agent-device prints first and last is answered once", async () => {
+  // The stand-in daemon answers nothing it understands: a failure of the client's own.
+  const { printed, failed } = await agentDeviceClient(built(["press", "@e3"]));
+  const [line = ""] = failed.split("\n");
+  expect(line).toMatch(/^Error \(/);
+  expect(failed.split(line)).toHaveLength(3);
+  const said = commandSaid({ stdout: printed, stderr: failed });
+  expect(said.split(line)).toHaveLength(2);
+  expect(said.trimEnd()).toBe(failed.trimEnd().slice(0, -line.length).trimEnd());
 });
