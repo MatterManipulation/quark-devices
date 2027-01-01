@@ -241,7 +241,7 @@ describe("install", () => {
     expect(existsSync(join(folder, "escaped"))).toBe(false);
   });
 
-  it("stops when aborted mid-download, leaving nothing", async () => {
+  it("stops when aborted mid-download, leaving only what came of it", async () => {
     routes.set("/slow.zip", (response) => {
       response.writeHead(200, { "content-length": String(TOOLS.length) });
       response.write(TOOLS.subarray(0, 10));
@@ -255,7 +255,7 @@ describe("install", () => {
       },
     });
     await expect(done).rejects.toBeDefined();
-    expect(await leftovers()).toEqual([]);
+    expect(await leftovers()).toEqual([`.download-${archive.sha1}.zip`]);
   });
 
   it("stops when aborted mid-unpack, closes the archive and leaves the installed version", async () => {
@@ -275,7 +275,12 @@ describe("install", () => {
     });
     await expect(done).rejects.toBeDefined();
     expect(unpacking).toBe(true);
-    expect(await leftovers()).toEqual(["platform-tools", join("platform-tools", "adb")]);
+    // The zip stays too, so the next try downloads nothing.
+    expect(await leftovers()).toEqual([
+      `.download-${archive.sha1}.zip`,
+      "platform-tools",
+      join("platform-tools", "adb"),
+    ]);
     expect(await readFile(join(sdk, "platform-tools", "adb"), "utf8")).toBe("the version before");
   });
 });

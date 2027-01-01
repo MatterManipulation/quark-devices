@@ -14,6 +14,7 @@
 - On another computer, an Android screen you come back to after a minute is sent at 2.5 Mbit/s again, as when you first opened it, and not at the full rate, which a slower connection fell seconds behind.
 - While an Android screen shows and doesn't move, Devices runs 19 to 26 adb commands a minute (on a Galaxy S20), not 208.
 - Once Xcode is ready, an action on an iPhone simulator, and each 10-second look at the list, runs one of Apple's programs first instead of four: it asks for the simulators, not for Xcode's state too. Xcode is checked again when that list fails or is empty, when Devices opens, when an agent lists devices, when a simulator starts or stops, and with **Check again**.
+- An Android download that breaks off goes on from the bytes that came, instead of from its first: by itself up to five times while it runs, and on the next **Download** or **Try again** after Cancel, a lost connection or Matter's end. What came is kept for a week.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

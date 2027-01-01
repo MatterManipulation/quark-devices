@@ -33,7 +33,7 @@ import {
 } from "./checks.js";
 import type { Install } from "./guidance.js";
 import { Computer, type Offer, offered, type SystemImage } from "./host.js";
-import { archivesLeft, install, type Progress, totalOf } from "./install.js";
+import { archivesLeft, dropOldParts, install, type Progress, totalOf } from "./install.js";
 import { licenseCard, licensesFor } from "./licenses.js";
 import { androidEnv, type ToolchainPaths, toolchainPaths } from "./paths.js";
 import type { Archive } from "./pins.js";
@@ -77,7 +77,7 @@ export class Toolchain extends Context.Service<
     readonly get: (
       part: Part,
     ) => Effect.Effect<Shared<void, GetFailure>, NotOnThisComputer | MatterFailure, Call | Person>;
-    /** Ends the download under way, keeping the archives it finished. */
+    /** Ends the download under way, keeping what came of it. */
     readonly cancel: Effect.Effect<void>;
   }
 >()("@matter/devices/Toolchain") {
@@ -96,6 +96,7 @@ function make() {
     const paths = toolchainPaths(dataDir, host.os);
     const env = androidEnv(paths, ADB_DEFAULT_PORT);
     const record = yield* stored();
+    yield* dropOldParts(paths.sdk);
     const folderOf = (archive: Archive) => join(paths.sdk, ...archive.into.split("/"));
 
     /** Those of `archives` still to download: `file` is what they put there. A
@@ -202,7 +203,7 @@ function make() {
         );
 
     /** Downloads what `part` still lacks, its progress in the facts. Cancelled,
-     * it keeps what it finished and offers the rest again. */
+     * it keeps what came and offers the rest again. */
     const download = (part: Part) =>
       Effect.gen(function* () {
         const left = yield* leftOf(parts[part].archives, parts[part].file);
