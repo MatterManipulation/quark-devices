@@ -31,8 +31,11 @@ const phones = (state: DevicesState): Section =>
 let folder = "";
 beforeEach(() => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), "devices-system-adb-")));
-  mkdirSync(join(folder, "bin"));
   mkdirSync(join(folder, "sdk"));
+  // Windows links a file only for an administrator: there the folder on PATH is the link.
+  if (process.platform === "win32")
+    symlinkSync(join(folder, "sdk"), join(folder, "bin"), "junction");
+  else mkdirSync(join(folder, "bin"));
   vi.stubEnv("PATH", join(folder, "bin"));
 });
 afterEach(() => {
@@ -44,7 +47,7 @@ const install = () => {
   const real = join(folder, "sdk", "adb");
   writeFileSync(real, "");
   chmodSync(real, 0o755);
-  symlinkSync(real, join(folder, "bin", "adb"));
+  if (process.platform !== "win32") symlinkSync(real, join(folder, "bin", "adb"));
   return real;
 };
 

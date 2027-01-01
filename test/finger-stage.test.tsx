@@ -88,6 +88,8 @@ function draw(finger: boolean): Drawn {
       main,
       `const {app,BrowserWindow}=require('electron');
 app.setPath('userData',${JSON.stringify(join(folder, "home"))});
+// A mouse whatever this computer has: on a tablet the page would find a finger.
+if(!${finger})app.commandLine.appendSwitch('blink-settings','primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2');
 // A run that stalls ends, failed, rather than holding the suite.
 setTimeout(()=>app.exit(2),60000).unref();
 app.whenReady().then(async()=>{try{

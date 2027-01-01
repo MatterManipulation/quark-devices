@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, type RequestListener, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,7 @@ const computer = (hubPort?: number) =>
     const started = yield* startDevices({
       host: MAC,
       start: (each) => {
-        if (hubPort && each.args.some((arg) => arg.endsWith("/server/cli.mjs")))
+        if (hubPort && each.args.some((arg) => arg.endsWith(join("/server", "cli.mjs"))))
           return Effect.flatMap(running, (program) =>
             Effect.andThen(
               program.print(`Local: http://localhost:${hubPort}/?token=tok\n`),
