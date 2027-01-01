@@ -12,23 +12,28 @@ import { AWAY } from "./away.js";
 import type { Viewer } from "./away-rate.js";
 import type { Edge } from "./edge.js";
 import { HubFailed } from "./errors.js";
+import { type Answer, stillAnswers } from "./still-answers.js";
 
 const ANDROID = "/vendor/serve-emu";
 const IOS = "/vendor/serve-sim";
-// Not /api/metrics or /api/apps/icon: the screen client always asks for them and nothing
-// here reads them. Each of the first's samples runs adb on the device, and the second
-// copies the whole app off it, for each app that comes to the front.
+// Not /api/metrics, /api/stream-settings, /api/stream-mode or /api/apps/icon: the
+// screen client always asks for them and nothing here reads them. The hub runs adb
+// for each, and for the last copies the whole app off the device, for each app that
+// comes to the front.
 const READS = [
-  new RegExp(`^${ANDROID}/api(/(foreground|accessibility|stream-settings|stream-mode))?$`),
+  new RegExp(`^${ANDROID}/api(/(foreground|accessibility))?$`),
   new RegExp(`^${IOS}/(api(/events)?|appstate)$`),
   new RegExp(`^${IOS}/helper/[^/]+/(stream\\.avcc|stream\\.mjpeg|stream-settings)$`),
 ];
 /** An Android device's stream, which names its device: `?device=<serial>`. */
 const ANDROID_STREAM = `${ANDROID}/ws`;
 const SOCKETS = [ANDROID_STREAM, `${IOS}/helper/ws`];
+const ROTATE = `${ANDROID}/api/orientation`;
 /** The actions the window's own controls make: Android's Rotate, and starting
  * a simulator's capture once it has booted. */
-const ACTIONS = [`${ANDROID}/api/orientation`, `${IOS}/grid/api/start`];
+const ACTIONS = [ROTATE, `${IOS}/grid/api/start`];
+/** The message by which the hub's stream says its screen turned. */
+const TURNED = '"video-session"';
 /** Starting a capture boots a simulator that's off, so Devices' one owner of
  * starts and stops decides each (`mayCapture`). */
 const CAPTURE = `${IOS}/grid/api/start`;
@@ -119,6 +124,9 @@ export interface ProxyOptions<E = never> {
    * reach the hub, with how to say it's over. Each one starts the hub's capture.
    * A video stream says where its `viewer` is. */
   androidDevice(serial: string, viewer?: Viewer): Effect.Effect<() => void, E>;
+  /** What an Android device shows, its app in front and rotation, in one adb
+   * command; nothing where it can't tell. */
+  look(serial: string): Effect.Effect<string | undefined>;
 }
 
 export interface HubProxy {
@@ -138,6 +146,7 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
     told.add(what);
     refused(what);
   };
+  const still = stillAnswers(options.look);
   const sockets = new Set<Duplex>();
   const hold = (socket: Duplex) => {
     sockets.add(socket);
@@ -201,7 +210,19 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
             const over = yield* options.androidDevice(device);
             if (gone) return over();
             res.on("close", over);
-            forward(undefined);
+            if (url.pathname === ROTATE) still.forget(device);
+            const asked = req.method === "GET" ? yield* still.ask(device, url.pathname) : undefined;
+            if (gone) return;
+            if (asked && "again" in asked) {
+              res.writeHead(200, {
+                "content-type": asked.again.type,
+                "cache-control": "no-store",
+                ...cors(origin),
+              });
+              res.end(asked.again.body);
+              return;
+            }
+            forward(undefined, asked?.keep);
           }),
         )
         .catch(() => {
@@ -232,7 +253,7 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
       return;
     }
     forward(undefined);
-    function forward(body: Buffer | undefined) {
+    function forward(body: Buffer | undefined, keep?: (answer: Answer) => void) {
       const upstream = httpRequest(
         {
           host: "127.0.0.1",
@@ -243,6 +264,16 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
         },
         (answer) => {
           res.writeHead(answer.statusCode ?? 502, { ...answer.headers, ...cors(origin) });
+          if (keep && answer.statusCode === 200) {
+            const chunks: Buffer[] = [];
+            answer.on("data", (chunk: Buffer) => chunks.push(chunk));
+            answer.on("end", () =>
+              keep({
+                type: answer.headers["content-type"] ?? "application/json",
+                body: Buffer.concat(chunks),
+              }),
+            );
+          }
           answer.pipe(res);
         },
       );
@@ -288,6 +319,8 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
       if (gone) return;
       gone = true;
       release();
+      // Another viewer's answers are asked for again, which is all it costs.
+      if (device) still.forget(device);
     };
     socket.on("end", leave);
     socket.on("close", leave);
@@ -300,6 +333,16 @@ export const startProxy = Effect.fn(function* <E>(options: ProxyOptions<E>, edge
           lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
         upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
         if (head.length > 0) upstream.write(head);
+        // Heard before the window hears it, wherever the stream's chunks part.
+        if (device) {
+          let tail = Buffer.alloc(0);
+          upstream.on("data", (chunk: Buffer) => {
+            const heard = Buffer.concat([tail, chunk]);
+            if (heard.includes(TURNED)) still.forget(device);
+            tail = heard.subarray(1 - TURNED.length);
+            still.carried(device, chunk.length);
+          });
+        }
         upstream.pipe(socket);
         socket.pipe(upstream);
       });

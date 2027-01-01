@@ -12,6 +12,7 @@
 - A batch's answer ends with the screen it left, also when a step failed, so an agent needn't ask for it. An error agent-device prints twice is answered once.
 - A log that fills fast takes about a third of the work it did: only the lines that arrive are drawn, not all 2,000 again, and typing in its search answers sooner. The list keeps following the newest line when long lines arrive.
 - On another computer, an Android screen you come back to after a minute is sent at 2.5 Mbit/s again, as when you first opened it, and not at the full rate, which a slower connection fell seconds behind.
+- While an Android screen shows and doesn't move, Devices runs 19 to 26 adb commands a minute (on a Galaxy S20), not 208.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
