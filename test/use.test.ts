@@ -40,6 +40,60 @@ const withPhone = (
   });
 
 it.effect(
+  "an id from before a restart is found with nothing listed yet, and a wrong one isn't",
+  () =>
+    Effect.gen(function* () {
+      const { quark } = yield* startDevices({
+        host: LINUX,
+        installed: ["tools"],
+        protocol: ADB_PROTOCOL,
+        discover: false,
+        start: (each) =>
+          named(each, "adb") && each.args.includes("track-devices")
+            ? Effect.flatMap(running, (program) =>
+                Effect.andThen(
+                  program.print(frame(`${PHONE}\tdevice model:Pixel_9`)),
+                  program.command,
+                ),
+              )
+            : undefined,
+      });
+      expect(yield* quark.agent.call(Devices.resize, { id: PHONE, size: null })).toContain(
+        "Pixel 9",
+      );
+      expect(
+        (yield* Effect.flip(quark.agent.call(Devices.resize, { id: "nobody", size: null })))._tag,
+      ).toBe("DEVICE_NOT_FOUND");
+    }),
+);
+
+it.effect("an id asked for as adb links again waits for what it lists first", () =>
+  Effect.gen(function* () {
+    const trackers = yield* Queue.unbounded<Running>();
+    const { quark, answer } = yield* startDevices({
+      host: LINUX,
+      installed: ["tools"],
+      discover: false,
+      start: (each) =>
+        named(each, "adb") && each.args.includes("track-devices") ? hand(trackers) : undefined,
+    });
+    // adb's server doesn't start, and the one read of the list is over.
+    expect(
+      (yield* Effect.flip(quark.agent.call(Devices.resize, { id: PHONE, size: null })))._tag,
+    ).toBe("DEVICE_NOT_FOUND");
+    yield* answer(ADB_PROTOCOL);
+    yield* quark.call(Devices.act, { action: "reconnect-adb" });
+    const tracker = yield* Queue.take(trackers);
+    const asking = yield* Effect.forkScoped(
+      quark.agent.call(Devices.resize, { id: PHONE, size: null }),
+    );
+    yield* Effect.yieldNow;
+    yield* tracker.print(frame(`${PHONE}\tdevice model:Pixel_9`));
+    expect(yield* Fiber.join(asking)).toContain("Pixel 9");
+  }),
+);
+
+it.effect(
   "an agent's commands share one daemon, each pinned to its device, which shows as in use while one runs",
   () =>
     Effect.gen(function* () {
