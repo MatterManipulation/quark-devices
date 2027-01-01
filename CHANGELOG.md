@@ -5,6 +5,7 @@
 - After Matter restarts, an agent's call finds a device by the id it already had, without listing first.
 - When adb restarts and takes over three seconds, as it does while a connected phone still waits for you to allow USB debugging, the device view comes back by itself. It ended for every device, with “The device view stopped.”
 - Stopping an Android emulator keeps what was saved just before: Android writes it to its disk first. A file or contact saved seconds before a Stop could be empty or gone at the next start.
+- Reading an Android device's log no longer copies all of it over adb (54 MB on one phone). The whole device's newest lines come in under a second, and over Wi-Fi errors and most searches come far sooner. A read cut off by a lost connection fails, instead of passing for the whole log.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 import { ADB_PROTOCOL } from "../src/android/link.js";
+import { LOGCAT_END } from "../src/device-actions.js";
 import { devicesService as Devices } from "../src/service.js";
 import { frame, LINUX, named, startDevices, type World } from "./harness.js";
 import { ended, type Running, running } from "./programs.js";
@@ -14,8 +15,9 @@ const line = (seconds: number, text: string, level = "I") =>
   `${seconds}.000  1234  1234 ${level} MyApp: ${text}\n`;
 const messages = (lines: readonly { message: string }[]) => lines.map((each) => each.message);
 
+const HELD = { stdout: `${line(100, "started")}${line(101, "ready")}${LOGCAT_END}\n` };
 /** Two phones, whose log holds two lines: each program that follows a log is handed to the test. */
-const phones = Effect.gen(function* () {
+const phones = Effect.fn(function* (dumped: Parameters<typeof ended>[0] = HELD) {
   const follows = yield* Queue.unbounded<Running>();
   const trackers = yield* Queue.unbounded<Running>();
   const hand = (to: Queue.Queue<Running>) =>
@@ -27,10 +29,8 @@ const phones = Effect.gen(function* () {
     start: (started) => {
       if (!named(started, "adb")) return undefined;
       if (started.args.includes("track-devices")) return hand(trackers);
-      if (started.args.includes("logcat"))
-        return started.args.includes("-d")
-          ? ended({ stdout: line(100, "started") + line(101, "ready") })
-          : hand(follows);
+      if (started.args.some((arg) => arg.includes("logcat -d"))) return ended(dumped);
+      if (started.args.includes("logcat")) return hand(follows);
       if (started.args.some((arg) => arg.startsWith("pm list packages")))
         return ended({ stdout: "package:com.example.mine uid:10123\n" });
       return ended();
@@ -51,7 +51,7 @@ it.effect(
   "a followed log holds what the log held, then each new line once, for as long as it's read",
   () =>
     Effect.gen(function* () {
-      const { quark, follows } = yield* phones;
+      const { quark, follows } = yield* phones();
       const log = yield* quark.follow(Devices.logFollow, whole(PHONE));
       const stream = yield* Queue.take(follows);
       const { follow } = yield* log.until((now) => now.seq === 2);
@@ -77,7 +77,7 @@ it.effect(
 
 it.effect("two readers of one log share one follow, and the last to leave ends it", () =>
   Effect.gen(function* () {
-    const { quark, follows } = yield* phones;
+    const { quark, follows } = yield* phones();
     const { stream, first } = yield* Effect.scoped(
       Effect.gen(function* () {
         const one = yield* quark.follow(Devices.logFollow, whole(PHONE));
@@ -111,7 +111,7 @@ it.effect("two readers of one log share one follow, and the last to leave ends i
 
 it.effect("one device's log goes on when another's is let go, and the run's end ends both", () =>
   Effect.gen(function* () {
-    const { quark, follows } = yield* phones;
+    const { quark, follows } = yield* phones();
     const phone = yield* Effect.scoped(
       Effect.gen(function* () {
         yield* (yield* quark.follow(Devices.logFollow, whole(PHONE))).until((now) => now.seq === 2);
@@ -130,7 +130,7 @@ it.effect("one device's log goes on when another's is let go, and the run's end 
 
 it.effect("a log that stops, or an app that isn't there, fails every reader as it is", () =>
   Effect.gen(function* () {
-    const { quark, follows } = yield* phones;
+    const { quark, follows } = yield* phones();
     const one = yield* quark.follow(Devices.logFollow, whole(PHONE));
     const two = yield* quark.follow(Devices.logFollow, whole(PHONE));
     yield* one.until((now) => now.seq === 2);
@@ -154,7 +154,7 @@ it.effect(
   "an agent reads the end of a log, narrowed as it asks, and hears of an app that isn't there",
   () =>
     Effect.gen(function* () {
-      const { quark } = yield* phones;
+      const { quark } = yield* phones();
       const whole = yield* quark.agent.call(Devices.logs, { id: PHONE });
       expect(whole.split("\n").map((each) => each.slice(9))).toEqual([
         "I MyApp: started",
@@ -173,4 +173,32 @@ it.effect(
         message: "com.example.other isn't on this device.",
       });
     }),
+);
+
+it.effect("a log the phone couldn't read, or not to its end, is a failure and never a log", () =>
+  Effect.gen(function* () {
+    const refused = { stderr: "logcat: no log device", code: 1 };
+    // adb exits 0 when its connection drops in the middle, and for an old Android's failure.
+    const dropped = { stdout: line(100, "started") };
+    const refusedOld = { stdout: "logcat: no log device\r\n" };
+    const failedAfter = { ...HELD, code: 1 };
+    for (const dumped of [refused, dropped, refusedOld, failedAfter]) {
+      const { quark } = yield* phones(dumped);
+      for (const narrowed of [{}, { errors: true }, { search: "started" }])
+        expect(
+          yield* Effect.flip(quark.agent.call(Devices.logs, { id: PHONE, ...narrowed })),
+        ).toMatchObject({ _tag: "LOG_UNREADABLE" });
+    }
+  }),
+);
+
+it.effect("an old Android's shell, which ends its lines as a terminal does, is read whole", () =>
+  Effect.gen(function* () {
+    const { quark } = yield* phones({ stdout: HELD.stdout.replaceAll("\n", "\r\n") });
+    const read = yield* quark.agent.call(Devices.logs, { id: PHONE });
+    expect(read.split("\n").map((each) => each.slice(9))).toEqual([
+      "I MyApp: started",
+      "I MyApp: ready",
+    ]);
+  }),
 );
