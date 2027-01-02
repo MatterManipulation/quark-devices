@@ -1,0 +1,3 @@
+# Every text file with LF on every system: Biome refuses the CRLF a Windows
+# checkout would give it.
+* text=auto eol=lf

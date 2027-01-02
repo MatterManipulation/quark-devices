@@ -7,4 +7,4 @@ Apache License 2.0, in `scrcpy-LICENSE`. Devices carries it so serve-emu never d
 puts it in serve-emu's folder after npm installs, and the build carries it from there. Its version must be
 the one the pinned `expo-device-hub` names (`SCRCPY_VERSION` in serve-emu's `scrcpy-server.js`); installing fails otherwise.
 
-`scripts/own-hub-streams.mjs` also repairs the pinned hub's two serve-sim entries before the package is sealed: its log readers use Devices' stdin-owned simulator supervisor. An unfamiliar launcher fails installation rather than leaving a process outside its owner.
+`scripts/own-hub-streams.mjs` also repairs the pinned hub's two serve-sim entries before the package is sealed: its log readers use Devices' stdin-owned simulator supervisor. An unfamiliar launcher fails installation rather than leaving a process outside its owner. In serve-emu, a capture that ended and can't be tidied up is logged; it no longer ends the hub.

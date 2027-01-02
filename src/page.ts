@@ -4,6 +4,7 @@
 // and Performance are listened to, and its load and resources asked for. Page's
 // own domain stays off: on, it takes part in the page's dialogs.
 import type { MatterFailure } from "@matter/sdk";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,12 +25,31 @@ import {
   type pageErrors,
 } from "./errors.js";
 import { listed, session } from "./page-devtools.js";
-import { pageAnswer } from "./page-heard.js";
+import { type Heard, pageAnswer } from "./page-heard.js";
 import { Roster } from "./roster.js";
 import type { Screen } from "./service.js";
 
-/** The whole of a read, its watching included, inside an agent's call. */
+/** Each half of a read, before and after the agent's command. */
 const READ = "25 seconds";
+const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.timeoutOrElse(work, { duration: READ, orElse: () => new PageSilent() });
+
+/** Once the page has asked for something, all of it is answered, and a second
+ * passed in which it said nothing. */
+const quiet = (heard: Effect.Effect<Heard>) => {
+  let before: Heard | undefined;
+  return Effect.repeat(Effect.delay(heard, "1 second"), {
+    until: (now) => {
+      const same = now === before;
+      before = now;
+      return (
+        same &&
+        now.asked.size > 0 &&
+        [...now.asked.values()].every(({ ended }) => ended !== undefined)
+      );
+    },
+  });
+};
 /** Sockets and targets that are looked at: with more, the one page seen is unknown. */
 const SOCKETS_MAX = 4;
 const TARGETS_MAX = 100;
@@ -88,8 +108,14 @@ export class Pages extends Context.Service<
   Pages,
   {
     /** What `app`'s visible web page on device `id` shows a developer, watched
-     * for `seconds`. */
-    readonly read: (id: string, app: string, seconds: number) => Effect.Effect<string, PageFailure>;
+     * for `seconds`. `act` runs once it is watched, and the answer starts with what
+     * that said: then `seconds` count from its end, and stop at a page gone quiet. */
+    readonly read: <E = never>(
+      id: string,
+      app: string,
+      seconds: number,
+      act?: Effect.Effect<string, E>,
+    ) => Effect.Effect<string, PageFailure | E>;
   }
 >()("@matter/devices/Pages") {
   static readonly layer = Layer.effect(Pages, make());
@@ -118,12 +144,7 @@ function make() {
       return visiblePages(list, socket) ?? (yield* new PageUnreadable());
     });
 
-    const watch = Effect.fn(function* (
-      serial: string,
-      app: string,
-      page: VisiblePage,
-      seconds: number,
-    ) {
+    const watch = Effect.fn(function* (serial: string, page: VisiblePage) {
       const stream = yield* opened(serial, page.socket);
       const { ask, heard, over } = yield* session(stream, page.id, page.url);
       yield* ask("Console.enable");
@@ -138,8 +159,7 @@ function make() {
         maxResourceBufferSize: 0,
         maxPostDataSize: 0,
       });
-      yield* Effect.raceFirst(Effect.sleep(`${seconds} seconds`), over);
-      return { heard: yield* heard, app, title: page.title, seconds, metrics, tree };
+      return { heard, over, metrics, tree, since: yield* Clock.currentTimeMillis };
     });
 
     /** Every page `app` shows on the screen now. */
@@ -168,26 +188,50 @@ function make() {
       return (yield* Effect.forEach(found, (socket) => visible(serial, app, socket))).flat();
     });
 
-    const read = Effect.fn(function* (id: string, app: string, seconds: number) {
+    /** The one page `app` shows, and what listens to it. */
+    const begin = Effect.fn(function* (id: string, app: string) {
       const screen = yield* roster.screenOf(id);
       if (screen.platform !== "android") return yield* new PageNotAndroid();
       const pages = yield* seen(screen, app);
       const [page, another] = pages;
       if (!page) return yield* new PageNotVisible({ app });
       if (another) return yield* new PagesVisible({ app, count: pages.length });
-      const watched = yield* watch(screen.serial, app, page, seconds);
-      // What came while it was watched is given only of the page still seen, alone.
-      const [still, more] = yield* seen(screen, app);
-      if (more || still?.socket !== page.socket || still.id !== page.id)
-        return yield* new PageNotVisible({ app });
-      return pageAnswer(watched.heard, { ...watched, ended: still.url });
+      return { screen, page, watched: yield* watch(screen.serial, page) };
     });
 
-    return Pages.of({
-      read: (id, app, seconds) =>
-        Effect.scoped(read(id, app, seconds)).pipe(
-          Effect.timeoutOrElse({ duration: READ, orElse: () => new PageSilent() }),
-        ),
+    const read = Effect.fn(function* <E>(
+      id: string,
+      app: string,
+      seconds: number,
+      act?: Effect.Effect<string, E>,
+    ) {
+      const { screen, page, watched } = yield* inTime(begin(id, app));
+      const { heard, over, since } = watched;
+      const said = act && (yield* act);
+      const answer = Effect.gen(function* () {
+        const ends = act ? Effect.raceFirst(over, quiet(heard)) : over;
+        const watching = Effect.raceFirst(Effect.sleep(`${seconds} seconds`), ends);
+        // The command may have closed the page: what the app shows now says so.
+        const lost = yield* watching.pipe(
+          Effect.as(undefined),
+          Effect.catchTag("PAGE_UNREADABLE", (gone) => (act ? Effect.succeed(gone) : gone)),
+        );
+        const took = Math.round(((yield* Clock.currentTimeMillis) - since) / 1000);
+        const all = yield* heard;
+        // What came while it was watched is given only of the page still seen, alone.
+        const [still, more] = yield* seen(screen, app);
+        if (lost && still) return yield* lost;
+        if (more || still?.socket !== page.socket || still.id !== page.id)
+          return yield* new PageNotVisible({ app });
+        const { title } = page;
+        return pageAnswer(all, { ...watched, app, title, seconds: took, ended: still.url });
+      }).pipe(inTime);
+      if (said === undefined) return yield* answer;
+      // The command ran, whatever became of the page.
+      const after = yield* Effect.catch(answer, ({ message }) => Effect.succeed(message));
+      return `${said.trimEnd()}\n${after}`;
     });
+
+    return Pages.of({ read: (...of) => Effect.scoped(read(...of)) });
   });
 }

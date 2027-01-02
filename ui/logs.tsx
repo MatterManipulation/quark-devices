@@ -18,7 +18,7 @@ import { logLineText, logMatches } from "../src/log-lines.js";
 import { devicesService } from "../src/service.js";
 import { useElsewhere } from "./here.js";
 import { Icon, type IconName } from "./icons.js";
-import { LogRow } from "./LogRow.js";
+import { LogGroup, logGroups } from "./LogRow.js";
 import { useLogFollow } from "./use-log-follow.js";
 import { useLogLines } from "./use-log-lines.js";
 import "./logs.css";
@@ -214,8 +214,10 @@ export function LogsPanel({
           atEnd.current = scrollHeight - scrollTop - clientHeight < 24;
         }}
       >
-        {shown.map((line) => (
-          <LogRow key={line.seq} line={line} />
+        {/* A new search makes new groups: the browser remembers a group's height by its
+            element, and with fewer lines it would leave blank space. */}
+        {Array.from(logGroups(shown), ([at, lines]) => (
+          <LogGroup key={`${at} ${errors} ${search}`} lines={lines} />
         ))}
         {shown.length === 0 && !problem && (
           <p className="devices-logs-empty">

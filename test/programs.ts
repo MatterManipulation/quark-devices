@@ -15,20 +15,24 @@ const exited = (code: number) => ({ kind: "exited" as const, code });
 const noInput = () => Effect.die(new Error("Devices' test programs don't read stdin."));
 
 /** A program that printed `said` and ended with `code`. */
-export const ended = (said: { stdout?: string; stderr?: string; code?: number } = {}): Command => ({
+export const ended = (
+  said: { stdout?: string | Uint8Array; stderr?: string; code?: number } = {},
+): Command => ({
   // A stand-in has no process of its own: any number does.
   pid: 0,
   write: noInput,
   end: Effect.void,
   stop: Effect.void,
-  stdout: Stream.make(encoder.encode(said.stdout ?? "")),
+  stdout: Stream.make(
+    typeof said.stdout === "object" ? said.stdout : encoder.encode(said.stdout ?? ""),
+  ),
   stderr: Stream.make(encoder.encode(said.stderr ?? "")),
   exited: Effect.succeed(exited(said.code ?? 0)),
 });
 
 export interface Running {
   readonly command: Effect.Effect<Command, never, Scope.Scope>;
-  readonly print: (text: string) => Effect.Effect<void>;
+  readonly print: (said: string | Uint8Array) => Effect.Effect<void>;
   readonly exit: (code?: number) => Effect.Effect<void>;
   /** Whether it has ended, by the test or with its scope. */
   readonly ended: Effect.Effect<boolean>;
@@ -56,7 +60,8 @@ export const running = Effect.gen(function* (): Effect.fn.Return<Running> {
       }),
       () => exit(137),
     ),
-    print: (text) => Effect.asVoid(Queue.offer(out, encoder.encode(text))),
+    print: (said) =>
+      Effect.asVoid(Queue.offer(out, typeof said === "object" ? said : encoder.encode(said))),
     exit,
     ended: Deferred.isDone(done),
     gone: Effect.asVoid(Deferred.await(done)),

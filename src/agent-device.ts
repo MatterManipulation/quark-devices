@@ -203,6 +203,14 @@ export type Target =
   | { platform: "android"; serial: string; session: string }
   | { platform: "ios"; udid: string; session: string };
 
+const pins = (target: Target) => [
+  ...(target.platform === "android"
+    ? ["--platform", "android", "--serial", target.serial]
+    : ["--platform", "ios", "--udid", target.udid]),
+  "--session",
+  target.session,
+];
+
 /** The full argument list for one agent's command on `target`, or why it's refused. */
 export function commandArgs(
   target: Target,
@@ -239,21 +247,42 @@ export function commandArgs(
   if (command === "react-devtools")
     return { args: [...flags, "--session", target.session, ...text] };
   if (!deviceBound(args)) return { args: [...args] };
-  const select =
-    target.platform === "android"
-      ? ["--platform", "android", "--serial", target.serial]
-      : ["--platform", "ios", "--udid", target.udid];
   // After every flag of the agent's, since agent-device keeps the last of each,
   // and before its text, which holds no flags. A flag left without its value
   // can't take one of these: agent-device refuses a flag it knows as a value.
   const keyboard = OPENS.has(command) && target.platform === "android" ? ["--no-test-ime"] : [];
-  const pinned = [...keyboard, ...select, "--session", target.session];
+  const pinned = [...keyboard, ...pins(target)];
   if (command === "batch") {
     const batch = batchSteps(target, flags);
     if ("refused" in batch) return batch;
     return { args: ["batch", "--steps", batch.steps, ...batch.rest, ...pinned, ...text] };
   }
   return { args: [...flags, ...pinned, ...text] };
+}
+
+/** agent-device prints an error's line first and again last. */
+const TWICE = /^(Error \(.+\n)((?:.*\n)*?)\1/m;
+/** All a command said, each thing once. */
+export const commandSaid = ({ stdout, stderr }: { stdout: string; stderr: string }): string =>
+  `${stdout}${stderr.replace(TWICE, "$1$2")}`;
+
+/** What reads the screen a batch left, of which it prints nothing: waited for
+ * where its last step didn't wait itself, or it failed. Nothing once a batch ended
+ * by closing its app, or with an uninstall: of agent-device's helper, reading the
+ * screen would put it back. */
+export function screenAfter(
+  target: Target,
+  built: readonly string[],
+  completed: boolean,
+): { wait: string[] | undefined; read: string[] } | undefined {
+  if (built[0] !== "batch") return undefined;
+  const { command, input } = JSON.parse(built[2] ?? "").at(-1);
+  if (completed && (command === "close" || command === "uninstall")) return undefined;
+  const still = completed && (command === "wait" || input?.settle === true);
+  return {
+    wait: still ? undefined : ["wait", "stable", "500", "2000", ...pins(target)],
+    read: ["snapshot", "-i", "--force-full", ...pins(target)],
+  };
 }
 
 /** Commands that press, by agent-device's names for them. */

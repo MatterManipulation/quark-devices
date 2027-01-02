@@ -1,6 +1,6 @@
 // Getting Google's tools: the license asked first, the one download everyone
 // shares, and what cancelling or failing it leaves on screen.
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -177,6 +177,66 @@ it.effect("Cancel ends the download for everyone waiting on it and offers it aga
     expect(phones(after)).toMatchObject({ steps: [{ action: { id: "get-tools" } }] });
     expect(emulator(after)?.state).toBe("off");
     expect(quark.asked).toHaveLength(1);
+  }),
+);
+
+it.effect("after Cancel, Download goes on from the bytes that came", () =>
+  Effect.gen(function* () {
+    const asked: (string | null)[] = [];
+    // 3 MB of the tools' 9 MB, a zip's by their start, then the connection stands still.
+    const first = Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(2_999_996)]);
+    vi.stubGlobal("fetch", (_url: string, options: RequestInit) => {
+      asked.push(new Headers(options.headers).get("range"));
+      const body = new ReadableStream<Uint8Array>({
+        start: (stream) => {
+          if (asked.length === 1) stream.enqueue(first);
+          options.signal?.addEventListener("abort", () => stream.error(options.signal?.reason));
+        },
+      });
+      return Promise.resolve(
+        asked.length === 1
+          ? new Response(body)
+          : new Response(body, {
+              status: 206,
+              headers: { "content-range": "bytes 3000000-9054186/9054187" },
+            }),
+      );
+    });
+    const { quark } = yield* startDevices(nothing, { answer: () => "confirmed" });
+    const came = (state: DevicesState) => {
+      const shown = phones(state);
+      return shown.state === "working" && shown.progress?.done === 3_000_000;
+    };
+    yield* quark.call(Devices.act, { action: "get-tools" });
+    yield* quark.until(Devices.state, came);
+    const sdk = join(quark.dataDir, "sdk");
+    const kept = () => readdirSync(sdk).map((name) => statSync(join(sdk, name)).size);
+    yield* Effect.promise(() => vi.waitFor(() => expect(kept()).toContain(3_000_000), 5000));
+    yield* quark.call(Devices.act, { action: "cancel-download" });
+    yield* quark.until(Devices.state, (state) => phones(state).state === "needs");
+    yield* quark.call(Devices.act, { action: "get-tools" });
+    // The bar starts where it was, before Google has answered.
+    yield* quark.until(Devices.state, came);
+    yield* Effect.promise(() =>
+      vi.waitFor(() => expect(asked).toEqual([null, "bytes=3000000-"]), 5000),
+    );
+    yield* quark.call(Devices.act, { action: "cancel-download" });
+  }),
+);
+
+it.effect("Devices' start removes a part nobody came back to for a week", () =>
+  Effect.gen(function* () {
+    const { quark } = yield* startDevices({
+      ...nothing,
+      prepare: (dataDir) =>
+        Effect.sync(() => {
+          mkdirSync(join(dataDir, "sdk"), { recursive: true });
+          const old = join(dataDir, "sdk", ".download-old.zip");
+          writeFileSync(old, "part");
+          utimesSync(old, 0, 0);
+        }),
+    });
+    expect(readdirSync(join(quark.dataDir, "sdk"))).toEqual([]);
   }),
 );
 

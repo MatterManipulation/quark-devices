@@ -68,7 +68,7 @@ const act = (text: string, label: string, action: Action): Step => ({
 const needs = (line: string, steps: readonly Step[]): Section => ({ state: "needs", line, steps });
 const retry = (failed: { message: string; guidance?: string }, action: Action): Section =>
   needs(failed.message, [act(failed.guidance ?? "", "Try again", action)]);
-/** Stops an Android download under way, keeping what it finished. */
+/** Stops an Android download under way, keeping what came of it. */
 const CANCEL_DOWNLOAD: Action = { id: "cancel-download" };
 const checkAgain = act("Then come back here.", "Check again", { id: "check-xcode" });
 const checkAdb = act("Then come back here.", "Check again", { id: "check-adb" });

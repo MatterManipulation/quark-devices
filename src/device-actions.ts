@@ -2,6 +2,7 @@
 // open a link, read and set light or dark. Arguments only, so they're tested;
 // anything that reaches the Android device's shell is quoted for it.
 import { logStreamOwner } from "./apple/log-stream.js";
+import { type LogFilter, searchText } from "./log-lines.js";
 import type { Appearance, Screen } from "./service.js";
 
 /** One argument for the device's shell (`adb shell` joins its arguments into a command line). */
@@ -74,6 +75,16 @@ export function endCaptureCommand(serial: string): DeviceCommand {
 /** A device's screen as a PNG on stdout, without the hub: no capture starts for it. */
 export function screencapCommand(serial: string): DeviceCommand {
   return { tool: "adb", args: ["-s", serial, "exec-out", "screencap", "-p"] };
+}
+
+/** The same screen's own pixels, for `agentPicture`: packed where the device has gzip
+ * (Android 8 on), as they are where it doesn't. What screencap warns of on a phone
+ * with two screens would be among them. */
+export function rawScreencapCommand(serial: string): DeviceCommand {
+  return {
+    tool: "adb",
+    args: ["-s", serial, "exec-out", "screencap 2>/dev/null | (gzip -1 2>/dev/null || cat)"],
+  };
 }
 
 /** Names what's in an Android device's Downloads, the hidden files too: a copy
@@ -289,14 +300,59 @@ export function logStreamCommand(screen: Screen, scope: LogScope): DeviceCommand
       };
 }
 
-/** Reads what a device's log holds now: all of Android's, since counting back lines
- * counts the whole device's before an app's are picked out, or a simulator's last
- * minutes, one for the whole device, which logs a great deal. */
-export function logDumpCommand(screen: Screen, scope: LogScope): DeviceCommand {
+/** More lines than logcat's banners (`--------- beginning of main`), one for each of its buffers. */
+const BANNERS_MAX = 10;
+
+/** The part of a search the phone looks for, as every line `logMatches` passes
+ * holds it: the search's longest run of ASCII without `i` and `k`, which other
+ * letters (`İ`, the kelvin sign) also lower to. */
+const searchOnPhone = (wanted: string) =>
+  wanted.split(/[^ -hjl-~]+/).reduce((best, run) => (run.length > best.length ? run : best));
+/** A shorter part is in so many lines that looking for it takes the phone longer
+ * than sending them all. */
+const PART_MIN = 3;
+
+/** An app's log is cut by the phone's shell, as logcat counts back the whole
+ * device's lines before it picks any out. What grep finds isn't cut there, as it
+ * is more than what matches; it finds errors sooner than logcat's own filter. */
+function logcatDump(scope: LogScope, keep: number, filter: LogFilter): string {
+  const logcat = ["logcat", "-d", ...LOGCAT_FORMAT, ...uidArgs(scope)].join(" ");
+  const wanted = searchText(filter);
+  if (!filter.errors && !wanted)
+    return scope ? `${logcat} | tail -n ${keep + BANNERS_MAX}` : `${logcat} -t ${keep}`;
+  const part = searchOnPhone(wanted);
+  const finds = [
+    ...(filter.errors ? ["-aF -e ' E ' -e ' F '"] : []),
+    ...(part.length >= PART_MIN ? [`-aiF -e ${shellQuote(part)}`] : []),
+  ];
+  // toybox's grep, as `grep` is another on Android 7 to 10, whose -i passes over
+  // matches in upper case. It exits 1 when nothing matches, which is no failure.
+  return [logcat, ...finds.map((find) => `{ toybox grep ${find} || [ $? -eq 1 ]; }`)].join(" | ");
+}
+
+/** The phone's last line once the whole answer is out: adb exits 0 when its
+ * connection drops in the middle, and whatever happened on Android 6 and older.
+ * No line of a log is this, as each starts with its time. */
+export const LOGCAT_END = "end of log";
+
+/** Reads what a device's log holds now: of Android's, at least the newest `keep`
+ * lines that pass `filter`, or a simulator's last minutes, one for the whole
+ * device, which logs a great deal. */
+export function logDumpCommand(
+  screen: Screen,
+  scope: LogScope,
+  keep: number,
+  filter: LogFilter = {},
+): DeviceCommand {
   return screen.platform === "android"
     ? {
         tool: "adb",
-        args: ["-s", screen.serial, "logcat", "-d", ...LOGCAT_FORMAT, ...uidArgs(scope)],
+        args: [
+          "-s",
+          screen.serial,
+          "shell",
+          `set -o pipefail; ${logcatDump(scope, keep, filter)} && echo '${LOGCAT_END}'`,
+        ],
       }
     : {
         tool: "xcrun",

@@ -18,7 +18,14 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { commandAnswer, commandArgs, commandOutput, type Target } from "./agent-device.js";
+import {
+  commandAnswer,
+  commandArgs,
+  commandOutput,
+  commandSaid,
+  screenAfter,
+  type Target,
+} from "./agent-device.js";
 import { endRunners, reapRunners } from "./apple/runners.js";
 import { sessionOf } from "./devices.js";
 import {
@@ -269,18 +276,26 @@ function make() {
             : { platform: "ios", udid: screen.udid, session: sessionOf(id) };
         const built = commandArgs(target, args);
         if ("refused" in built) return yield* new CommandRefused({ reason: built.refused });
-        const ran = yield* during(
+        const { code, said } = yield* during(
           id,
-          Effect.flatMap(kept.get, ({ attach }) =>
-            run(
-              process.execPath,
-              [join(AGENT_DEVICE_DIR, "bin", "agent-device.mjs"), ...built.args],
-              { env: { ...env, ...attach } },
-            ).pipe(provided),
-          ),
+          Effect.gen(function* () {
+            const { attach } = yield* kept.get;
+            const cli = (words: readonly string[]) =>
+              run(process.execPath, [join(AGENT_DEVICE_DIR, "bin", "agent-device.mjs"), ...words], {
+                env: { ...env, ...attach },
+              }).pipe(provided);
+            const ran = yield* cli(built.args);
+            const said = commandSaid(ran);
+            const after = screenAfter(target, built.args, ran.code === 0);
+            if (!after) return { code: ran.code, said };
+            const still = !after.wait || (yield* cli(after.wait)).code === 0;
+            const screen = commandSaid(yield* cli(after.read));
+            const now = still ? "The screen now:" : "The screen, still changing:";
+            return { code: ran.code, said: `${said.trimEnd()}\n${now}\n${screen}` };
+          }),
         );
-        const output = commandOutput(`${ran.stdout}${ran.stderr}`);
-        if (ran.code !== 0) return yield* new CommandFailed({ output });
+        const output = commandOutput(said);
+        if (code !== 0) return yield* new CommandFailed({ output });
         return commandAnswer(args, output);
       }),
       unlessHeld: Effect.fn(function* (id) {

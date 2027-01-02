@@ -15,7 +15,13 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { jpegShotCommand, screencapCommand } from "./device-actions.js";
+import { agentPicture, wholePng } from "./agent-picture.js";
+import {
+  type DeviceCommand,
+  jpegShotCommand,
+  rawScreencapCommand,
+  screencapCommand,
+} from "./device-actions.js";
 import {
   DeviceActionFailed,
   type Failing,
@@ -68,10 +74,16 @@ export class Shots extends Context.Service<
     ) => Effect.Effect<Glance & { taking: string; parts: number }, ShotFailure | GlanceGone>;
     /** Copies a file in Devices' screenshots folder to where the person chose. */
     readonly save: (from: string, to: string) => Effect.Effect<void, InvalidInput | IoFailed>;
-    /** Device `id`'s screen for an agent, small enough to be shown to it. */
-    readonly forAgent: (
-      id: string,
-    ) => Effect.Effect<{ image: Uint8Array; mimeType: MimeType }, ShotFailure>;
+    /** Device `id`'s screen for an agent, small enough to be shown to it, and how
+     * much smaller than the screen it is. */
+    readonly forAgent: (id: string) => Effect.Effect<
+      {
+        image: Uint8Array;
+        mimeType: MimeType;
+        scale?: number;
+      },
+      ShotFailure
+    >;
   }
 >()("@matter/devices/Shots") {
   static readonly layer = Layer.effect(Shots, make());
@@ -87,10 +99,10 @@ function make() {
 
     /** An Android screen from adb: through the hub it would start a capture,
      * which on a real phone runs on unseen. */
-    const screencap = (serial: string) =>
+    const screencap = (capture: DeviceCommand) =>
       Effect.scoped(
         Effect.gen(function* () {
-          const command = yield* roster.command(screencapCommand(serial));
+          const command = yield* roster.command(capture);
           yield* Effect.ignore(command.end);
           const [png, said, exit] = yield* Effect.all(
             [collectBytes(command.stdout, SCREENSHOT_MAX), collect(command.stderr), command.exited],
@@ -105,18 +117,27 @@ function make() {
         }),
       );
 
-    /** Device `id`'s screen now, as the PNG it gives. */
-    const screenPng = Effect.fn(function* (id: string) {
-      const screen = yield* roster.screenOf(id);
-      return screen.platform === "ios"
-        ? yield* hub.screenshot(screen.udid)
-        : yield* screencap(screen.serial);
-    });
-
     const forAgent = Effect.fn(function* (id: string) {
       const screen = yield* roster.screenOf(id);
-      if (screen.platform === "android")
-        return { image: yield* screencap(screen.serial), mimeType: "image/png" as const };
+      if (screen.platform === "android") {
+        const sent = yield* screencap(rawScreencapCommand(screen.serial));
+        const picture = yield* Effect.tryPromise(() => agentPicture(sent)).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (picture)
+          return { image: picture.png, mimeType: "image/png" as const, scale: picture.scale };
+        // Colours `agentPicture` doesn't read, or no picture: the device's own PNG, or why
+        // there is none.
+        const own = yield* screencap(screencapCommand(screen.serial));
+        const png = wholePng(own);
+        // A device that refuses says why where the picture would be.
+        if (!png)
+          return yield* new DeviceActionFailed({
+            description: "The device didn't take a screenshot",
+            said: own.toString("utf8", 0, 500),
+          });
+        return { image: png, mimeType: "image/png" as const };
+      }
       // A simulator's as a JPEG: a busy wallpaper makes a PNG too big to show an agent.
       return yield* Effect.acquireUseRelease(
         io(() => mkdtemp(join(tmpdir(), "matter-devices-"))),
@@ -188,7 +209,11 @@ function make() {
         };
       }),
       take: Effect.fn(function* (id) {
-        const png = yield* screenPng(id);
+        const screen = yield* roster.screenOf(id);
+        const png =
+          screen.platform === "ios"
+            ? yield* hub.screenshot(screen.udid)
+            : yield* screencap(screencapCommand(screen.serial));
         yield* io(() => mkdir(folder, { recursive: true }));
         const path = join(
           folder,

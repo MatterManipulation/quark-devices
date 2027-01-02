@@ -8,6 +8,7 @@ import { type Call, type Command, type Person, Processes } from "@matter/sdk/bac
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
@@ -44,6 +45,8 @@ import { Toolchain } from "./toolchain/toolchain.js";
 const XCRUN = "/usr/bin/xcrun";
 /** How long a started device may take to show ready in the list. */
 const LISTED = "30 seconds";
+/** How long a call waits for a list that has yet to name its device. */
+const FOUND = "20 seconds";
 const tick = <A>(changes: Stream.Stream<A>): Stream.Stream<void> =>
   Stream.map(changes, () => undefined);
 
@@ -204,11 +207,10 @@ function make() {
       };
     });
     const devices = Effect.map(snapshot, (now) => now.devices);
-    const find = Effect.fn(function* (id: string) {
-      const device = (yield* devices).find((each) => each.id === id);
-      return device ?? (yield* new DeviceNotFound({ id }));
+    const refresh = Effect.all([toolchain.refresh, simulators.refresh, adb.connect], {
+      concurrency: 3,
+      discard: true,
     });
-
     const changes = Stream.mergeAll(
       [
         tick(adb.changes),
@@ -219,6 +221,28 @@ function make() {
       ],
       { concurrency: "unbounded" },
     ).pipe(Stream.mapEffect(() => devices));
+    /** The list read once in the run, for an id asked for before anything read it. */
+    const firstRead = yield* Effect.cached(
+      refresh.pipe(
+        Effect.catch((error) => Effect.logWarning("Devices couldn't read its devices", error)),
+        Effect.forkIn(owner),
+      ),
+    );
+    const find = Effect.fn(function* (id: string) {
+      const named = Effect.map(devices, (all) => all.find((each) => each.id === id));
+      const known = yield* named;
+      if (known) return known;
+      // An agent keeps its ids over a restart, which leaves the list unread.
+      yield* Effect.raceFirst(
+        Effect.andThen(Effect.flatMap(firstRead, Fiber.await), adb.firstListed),
+        changes.pipe(
+          Stream.filter((all) => all.some((each) => each.id === id)),
+          Stream.runHead,
+        ),
+      ).pipe(Effect.timeoutOption(FOUND));
+      return (yield* named) ?? (yield* new DeviceNotFound({ id }));
+    });
+
     /** A started device as the list has it once it is ready there too: an
      * emulator that booted is listed ready only when adb's own list has it. */
     const listedReady = Effect.fn(function* (started: Device) {
@@ -341,13 +365,10 @@ function make() {
       devices,
       snapshot,
       changes,
-      refresh: Effect.all([toolchain.refresh, simulators.refresh, adb.connect], {
-        concurrency: 3,
-        discard: true,
-      }),
+      refresh,
       find,
       screenOf: Effect.fn(function* (id) {
-        if ((yield* find(id)).kind === "simulator") yield* simulators.refresh;
+        if ((yield* find(id)).kind === "simulator") yield* simulators.relist;
         const device = yield* find(id);
         if (device.state === "ready") return device.screen;
         return yield* new DeviceNotReady({ device: device.name, state: device.state });

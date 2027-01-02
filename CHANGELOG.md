@@ -3,6 +3,19 @@
 ## Unreleased
 
 - On a phone Devices shows each device by its own screen, two across, with its name and state under it: a small picture taken as it comes into sight and as the device turns on, your other computers' devices too. It is never a file, and your own screenshots stay as they are; a device is asked at most once in 30 seconds, however many phones look. One that is off or asleep is an empty shape, one starting says so in it, and one that needs you has a warning. Each has a page: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar. A device that goes while its page shows returns you to the list.
+- After Matter restarts, an agent's call finds a device by the id it already had, without listing first.
+- When adb restarts and takes over three seconds, as it does while a connected phone still waits for you to allow USB debugging, the device view comes back by itself. It ended for every device, with “The device view stopped.”
+- Stopping an Android emulator keeps what was saved just before: Android writes it to its disk first. A file or contact saved seconds before a Stop could be empty or gone at the next start.
+- Reading an Android device's log no longer copies all of it over adb (54 MB on one phone). The whole device's newest lines come in under a second, and over Wi-Fi errors and most searches come far sooner. A read cut off by a lost connection fails, instead of passing for the whole log.
+- Showing an Android screen no longer copies the app in front off the device, all of it, for an icon that nothing shows.
+- An agent's look at an Android screen always reaches it: a detailed screen, such as a photo, was refused as too large. The picture is at most 1,568 pixels on the long side, and its line gives the scale, so a point divided by it is the one to press. The person's own screenshot stays full size.
+- `page` takes a command in `args` and runs it once the page is watched, so its answer holds the requests a press causes. Watching in one call and pressing in another missed them: an agent's calls can run one after another.
+- A batch's answer ends with the screen it left, also when a step failed, so an agent needn't ask for it. An error agent-device prints twice is answered once.
+- A log that fills fast takes about a third of the work it did: only the lines that arrive are drawn, not all 2,000 again, and typing in its search answers sooner. The list keeps following the newest line when long lines arrive.
+- On another computer, an Android screen you come back to after a minute is sent at 2.5 Mbit/s again, as when you first opened it, and not at the full rate, which a slower connection fell seconds behind.
+- While an Android screen shows and doesn't move, Devices runs 19 to 26 adb commands a minute (on a Galaxy S20), not 208.
+- Once Xcode is ready, an action on an iPhone simulator, and each 10-second look at the list, runs one of Apple's programs first instead of four: it asks for the simulators, not for Xcode's state too. Xcode is checked again when that list fails or is empty, when Devices opens, when an agent lists devices, when a simulator starts or stops, and with **Check again**.
+- An Android download that breaks off goes on from the bytes that came, instead of from its first: by itself up to five times while it runs, and on the next **Download** or **Try again** after Cancel, a lost connection or Matter's end. What came is kept for a week.
 
 - Agents can read what a debuggable Android app's visible web page shows a developer: its console, its requests while watched and its load timing, without headers, bodies, cookies or storage.
 
