@@ -1,7 +1,7 @@
 {
   "id": "devices",
   "title": "Devices",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "kit": "2026.12.30.03",
   "description": "Android phones, Android emulators and iOS simulators that you and your agents use together.",
   "guides": [
