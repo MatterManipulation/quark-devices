@@ -1,0 +1,97 @@
+/* A device in a phone's list (DeviceTile.tsx): its screen, its name, how it stands. */
+
+.devices-list[data-phone] .devices-section ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 20px 12px;
+  padding: 8px var(--matter-gutter);
+}
+.devices-list[data-phone] .devices-section li {
+  min-width: 0;
+}
+
+.devices-tile {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-caption);
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* One height for every device, so the names of a row stand on one line; a wide
+   screen is as wide as its column, and stands on its name. */
+.devices-tile-place {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 200px;
+  margin-bottom: 8px;
+}
+.devices-tile-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: min(100%, 200px * var(--devices-shape));
+  aspect-ratio: var(--devices-shape);
+  border-radius: 14px;
+  background: var(--matter-raised);
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+.devices-tile-screen > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+/* Its edge over the picture, so a screen the ground's colour still has one. */
+.devices-tile-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--matter-border);
+}
+.devices-tile:active .devices-tile-screen {
+  opacity: 0.8;
+}
+.devices-tile:focus-visible .devices-tile-screen::after {
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+
+/* On a ground of its own, to be seen on any picture. */
+.devices-tile-agent {
+  position: absolute;
+  z-index: 1;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--matter-raised);
+}
+
+.devices-tile-name,
+.devices-tile-said {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.devices-tile-name {
+  color: var(--matter-text-strong);
+  font-size: var(--matter-size-body);
+  font-weight: 500;
+}
+.devices-tile[data-stands="needs"] :is(.devices-tile-screen, .devices-tile-said) {
+  color: var(--matter-warn);
+}

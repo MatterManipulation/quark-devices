@@ -1,14 +1,17 @@
 import type { PlaceProps, QuarkClient } from "@matter/sdk/window";
 import { defineUi, useComputer, useLive, useNavigate, useWindowName } from "@matter/sdk/window";
-import { Button, ProblemNotice, SidebarLayout } from "@matter/ui";
+import { Button, ProblemNotice, SidebarLayout, useInHand, useSidebar } from "@matter/ui";
+import { useEffect, useRef } from "react";
 import type { Device, DevicesState } from "../src/service.js";
 import { devicesService } from "../src/service.js";
 import { ConnectPhone } from "./ConnectPhone.js";
 import { DeviceGluonView } from "./DeviceGluon.js";
 import { EveryDeviceList } from "./DeviceList.js";
 import { type Problem, StageRow, type Starting, Welcome } from "./DeviceStage.js";
+import { useElsewhere } from "./here.js";
 import { LogsPanel } from "./logs.js";
 import { NoDevices, StageNote } from "./NoDevices.js";
+import { PhoneDevice } from "./PhoneDevice.js";
 import { SetupPage } from "./SetupPage.js";
 import { StartCard } from "./StartCard.js";
 import type { Sections } from "./stage.js";
@@ -107,16 +110,88 @@ function Workbench({
   const pick = usePick(state, route);
   const logs = useLogsChoice();
   const { connecting, shown } = pick;
-  const only = !connecting && !pick.gone && shown.length === 1 ? shown[0] : undefined;
-  useWindowName(only?.name);
+  // A phone shows one device at a time, and its logs as the page beside.
+  const inHand = useInHand();
+  const away = useElsewhere() !== undefined;
+  const phone = inHand && away;
+  const device =
+    connecting || pick.gone
+      ? undefined
+      : phone
+        ? shownOnPhone(state.devices, pick)
+        : shown.length === 1
+          ? shown[0]
+          : undefined;
+  useWindowName(phone && connecting ? "Connect a phone" : device?.name);
   const list = (
     <EveryDeviceList
       state={state}
       sections={sections}
       selected={pick.selected}
       choose={pick.choose}
+      {...(phone && {
+        phone: {
+          none: (
+            <div className="devices-phone-guide">
+              <NoDevices
+                sections={sections}
+                choose={pick.choose}
+                openExternal={(url) => void client.openExternal(url)}
+              />
+            </div>
+          ),
+        },
+      })}
     />
   );
+  if (phone)
+    return (
+      <SidebarLayout
+        sidebar={list}
+        endPanelLabel="Logs"
+        endPanelIcon="logs"
+        endPanel={
+          device && (
+            <LogsPanel
+              key={device.id}
+              id={device.id}
+              name={device.name}
+              ready={device.state === "ready"}
+              app={null}
+              page
+            />
+          )
+        }
+      >
+        <ListOnceGone gone={pick.gone} />
+        {device ? (
+          <PhoneDevice
+            key={device.id}
+            device={device}
+            state={state}
+            sections={sections}
+            starting={starting}
+            client={client}
+          />
+        ) : !connecting ? (
+          <p className="devices-phone-said">
+            {pick.gone ? "This device isn't connected anymore." : "Pick a device."}
+          </p>
+        ) : (
+          <div className="devices-phone-guide">
+            <MainArea
+              state={state}
+              sections={sections}
+              client={client}
+              opening={opening}
+              starting={starting}
+              pick={{ ...pick, shown: [] }}
+              logs={logs}
+            />
+          </div>
+        )}
+      </SidebarLayout>
+    );
   return (
     <SidebarLayout width={248} sidebar={list}>
       <MainArea
@@ -131,6 +206,21 @@ function Workbench({
     </SidebarLayout>
   );
 }
+
+/** On a phone, returns to the list as the device its page is of goes. */
+function ListOnceGone({ gone }: { gone: boolean }) {
+  const { showList } = useSidebar();
+  const was = useRef(gone);
+  useEffect(() => {
+    if (gone && !was.current) showList();
+    was.current = gone;
+  }, [gone, showList]);
+  return null;
+}
+
+/** The device a phone's page is of: the one picked, else the first that is on. */
+const shownOnPhone = (devices: readonly Device[], pick: ReturnType<typeof usePick>) =>
+  devices.find(({ id }) => id === pick.selected) ?? pick.shown[0];
 
 /** A Start that failed after its device left the stage, said above the row. */
 function strayStart(devices: readonly Device[], starting: Starting, shown: readonly Device[]) {

@@ -72,7 +72,7 @@ With Matter on several computers, the list shows each computer's devices under i
 
 A device's screen shows, and takes your taps and its toolbar's buttons, in Matter on each of your computers that added the one it is connected to. Matter carries it inside your own Tailscale network while the device is on screen. An Android screen only other computers show is sent at 2.5 Mbit/s, and at the full rate while its own computer shows it too. On a connection that carries less, the picture can lag by seconds. Files are dropped on its screen in Matter on that computer.
 
-On a phone, its place says which computer shows it. Its toolbar keeps what works from anywhere: screenshots (copied, not saved), links, appearance, logs and Stop.
+On a phone, a device's page shows a picture of its screen, taken as you open it and again with **Take a new picture**. Take over, Give back, links, appearance, logs and Stop work from there; the live screen, Back, Home and Rotate need a computer.
 
 Agents on the computer you are at that may see Matter's windows see the device's screen in a picture of the window, as they do on the device's own computer.
 

@@ -32,7 +32,7 @@ export const ended = (
 
 export interface Running {
   readonly command: Effect.Effect<Command, never, Scope.Scope>;
-  readonly print: (text: string) => Effect.Effect<void>;
+  readonly print: (said: string | Uint8Array) => Effect.Effect<void>;
   readonly exit: (code?: number) => Effect.Effect<void>;
   /** Whether it has ended, by the test or with its scope. */
   readonly ended: Effect.Effect<boolean>;
@@ -60,7 +60,8 @@ export const running = Effect.gen(function* (): Effect.fn.Return<Running> {
       }),
       () => exit(137),
     ),
-    print: (text) => Effect.asVoid(Queue.offer(out, encoder.encode(text))),
+    print: (said) =>
+      Effect.asVoid(Queue.offer(out, typeof said === "object" ? said : encoder.encode(said))),
     exit,
     ended: Deferred.isDone(done),
     gone: Effect.asVoid(Deferred.await(done)),

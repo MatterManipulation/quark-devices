@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a phone Devices shows each device by its own screen, two across, with its name and state under it: a small picture taken as it comes into sight and as the device turns on, your other computers' devices too. It is never a file, and your own screenshots stay as they are; a device is asked at most once in 30 seconds, however many phones look. One that is off or asleep is an empty shape, one starting says so in it, and one that needs you has a warning. Each has a page: a picture of its screen, taken as you open it and again with **Take a new picture**, **Take over** and **Give back** while an agent uses it, and its log as the page beside. **Connect a phone** is in the bar. A device that goes while its page shows returns you to the list.
 - After Matter restarts, an agent's call finds a device by the id it already had, without listing first.
 - When adb restarts and takes over three seconds, as it does while a connected phone still waits for you to allow USB debugging, the device view comes back by itself. It ended for every device, with “The device view stopped.”
 - Stopping an Android emulator keeps what was saved just before: Android writes it to its disk first. A file or contact saved seconds before a Stop could be empty or gone at the next start.

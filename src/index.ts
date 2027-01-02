@@ -259,6 +259,7 @@ const serve = Effect.gen(function* () {
             }),
           ),
         takeScreenshot: ({ id }) => whileReady(roster, id, shots.take(id)),
+        glance: ({ id, ...of }) => shots.glance(id, of),
         saveScreenshot: ({ from, to }) => shots.save(from, to),
         // Open while a window reads it: the follow's lines live in the scope
         // Matter gives it, and its work reads the log into them.
